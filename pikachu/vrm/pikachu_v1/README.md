@@ -97,9 +97,9 @@ Python settings.
 cd mjswan
 
 # 默认构建就会挂上 Pikachu V1（--no-skin 可关闭）
-uv run --project ../mjlab python -m pikachu.browser.main --build-only
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only
 
-uv run --project ../mjlab python -m pikachu.browser.main --no-build \
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --no-build \
   --port 8080 --no-open
 ```
 

@@ -335,10 +335,10 @@ scene.add_skin("Avatar", mjswan.SkinConfig(bones=PIKACHU_BONES, source="avatar.v
 ```sh
 cd mjswan
 # 默认构建就带仓库内的 Pikachu V1
-uv run --project ../mjlab python -m pikachu.browser.main --build-only
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only
 
 # 再加载云端皮套（实验版）
-uv run --project ../mjlab python -m pikachu.browser.main --build-only \
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only \
   --out pikachu/.cache/dist_skin \
   --skin pikachu/.cache/skins
 ```
@@ -346,7 +346,7 @@ uv run --project ../mjlab python -m pikachu.browser.main --build-only \
 预览：
 
 ```sh
-uv run --project ../mjlab python -m pikachu.browser.main --no-build \
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --no-build \
   --out pikachu/.cache/dist_skin --port 8090 --no-open
 ```
 
@@ -402,12 +402,12 @@ for f in \
 done
 
 # 3) 构建实验版（不覆盖正式的 pikachu/dist）
-uv run --project ../mjlab python -m pikachu.browser.main --build-only \
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only \
   --out pikachu/.cache/dist_skin \
   --skin pikachu/.cache/skins
 
 # 4) 预览
-uv run --project ../mjlab python -m pikachu.browser.main --no-build \
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --no-build \
   --out pikachu/.cache/dist_skin --port 8090 --no-open
 ```
 

@@ -182,7 +182,8 @@ def ensure_models(versions=tuple(VERSIONS)) -> None:
         raise SystemExit(
             f"Missing model files in {MODELS}: {', '.join(missing)}\n"
             "Sync them from the mjlab checkout first:\n"
-            "  uv run --project ../mjlab python -m pikachu.gate.sync_models"
+            "  uv run --project ../mjlab_pikachu --no-sync "
+            "python -m pikachu.gate.sync_models"
         )
     if "v038_pilot" in versions:
         sync_pilot()

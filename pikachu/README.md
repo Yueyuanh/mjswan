@@ -50,6 +50,17 @@ preview preserves its known failures and does not claim stable promotion.
 Use the sibling `mjlab_pikachu` checkout containing the V038 pilot bundle, checkpoints,
 ONNX exports, native validation reports and mocap references. From this repository:
 
+To build and launch in one command:
+
+```sh
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main
+```
+
+Use `../mjlab_pikachu`, since the older `../mjlab` checkout does not contain V038
+Pilot. Unsetting `VIRTUAL_ENV` for this command avoids uv's active-environment warning;
+the build intentionally uses `mjlab_pikachu/.venv`. `PYTHONPATH` selects the local
+mjswan and Pikachu sources. To build and serve separately:
+
 ```sh
 PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only
 PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --no-build --host 127.0.0.1 --port 8096 --no-open

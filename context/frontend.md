@@ -175,3 +175,7 @@ each crawl axis (m/s for translation, rad/s for yaw), including the standalone c
 scene and gate binding. This user-selected preview range exceeds the native validated
 ranges and needs new native validation before promotion. V0375 keeps +/-0.3.
 Reference-library requests ignore stale responses after a robot version switch.
+Pikachu builds use the sibling `mjlab_pikachu` checkout and its environment, with
+`PYTHONPATH=src:../mjlab_pikachu/src` selecting both local source trees. The older
+`../mjlab` checkout lacks V038 Pilot; pilot sync reports the loaded mjlab path and
+the correct launch command if that module is missing.

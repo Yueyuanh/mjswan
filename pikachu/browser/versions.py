@@ -17,8 +17,21 @@ VERSIONS = {"v038_pilot": "Pikachu V038 Pilot", "v0375": "Pikachu V0375"}
 
 def sync_pilot() -> None:
     """Copy only the exact ONNX files checked by the native pilot consumers."""
+    try:
+        from mjlab.sim2sim.v038_pilot import PILOT_ROOT
+    except ModuleNotFoundError as error:
+        if error.name != "mjlab.sim2sim.v038_pilot":
+            raise
+        raise SystemExit(
+            "V038 Pilot requires the sibling mjlab_pikachu checkout. "
+            f"Loaded mjlab from {MJLAB_SRC_PATH}.\n"
+            "Run from the mjswan repository:\n"
+            "  env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src "
+            "uv run --project ../mjlab_pikachu --no-sync "
+            "python -m pikachu.browser.main"
+        ) from None
+
     from mjlab.sim2sim.onnx_policy import OnnxController
-    from mjlab.sim2sim.v038_pilot import PILOT_ROOT
 
     bundle = json.loads((PILOT_ROOT / "BUNDLE.json").read_text())
     validation = bundle["consumer_validation"]
