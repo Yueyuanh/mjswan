@@ -1,4 +1,4 @@
-"""Build browser scenes for the V0375 biped and crawl policies."""
+"""Build the versioned Pikachu site for local review before publication."""
 
 from __future__ import annotations
 
@@ -11,14 +11,15 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-import mujoco
 import onnx
+from mjlab import MJLAB_SRC_PATH
 from mjlab.scene import Scene
 from mjlab.sim2sim.controllers import build_controller_specs, env_cfg_for
 from mjlab.sim2sim.env_cfg import make_sim2sim_env_cfg
 
 import mjswan
 from pikachu.browser import terms  # noqa: F401
+from pikachu.browser.versions import VERSIONS, sync_pilot
 
 HERE = Path(__file__).resolve().parents[1]
 DIST = HERE / "dist"
@@ -66,32 +67,20 @@ def collect_skins(paths: Sequence[Path]) -> list[Path]:
     return list(dict.fromkeys(found))
 
 
-def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
-    builder = mjswan.Builder(base_path="./")
-    project = builder.add_project(name="Pikachu V0375")
-    specs = build_controller_specs(version="v0375")
+def add_version(builder, version: str, skins: Sequence[Path]):
+    project = builder.add_project(name=VERSIONS[version])
+    specs = build_controller_specs(version=version)
     from pikachu.browser.animal_skin import add_animal_skins
     from pikachu.browser.avatar_skin import add_avatar_skins
     from pikachu.browser.gated import add_gate
 
     humans = [p for p in skins if p.suffix.lower() == ".vrm"]
     animals = [p for p in skins if p.suffix.lower() == ".glb"]
-    add_gate(project, humans, animals)
-    from mjlab.tasks.velocity.config.pikachu_v038.robot import biped_robot_cfg
-
-    reference_cfg = make_sim2sim_env_cfg(version="v0375")
-    reference_robot = biped_robot_cfg()
-    reference_xml = HERE.parents[1] / (
-        "mjlab_pikachu/src/mjlab/asset_zoo/robots/pikachu/xmls/"
-        "pikachu_v038/mjcf/pikachu_v038_train.xml"
-    )
-    if not reference_xml.is_file():
-        raise FileNotFoundError(f"V038 model not found: {reference_xml}")
-    reference_robot.spec_fn = lambda: mujoco.MjSpec.from_file(str(reference_xml))
-    reference_cfg.scene.entities["robot"] = reference_robot
+    add_gate(project, humans, animals, version=version)
+    reference_cfg = make_sim2sim_env_cfg(version=version)
     reference = project.add_scene_mjlab(
-        "Mjlab-Tracking-Flat-Pikachu-V037-Down",
-        name="V038 Reference",
+        specs["transition_down"].task_id,
+        name="Reference",
         env_cfg=reference_cfg,
         events={},
     )
@@ -100,7 +89,7 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
     if animals:
         add_animal_skins(reference, animals)
     for name, label in (("biped", "Biped walking"), ("crawl", "Quadruped crawling")):
-        cfg = env_cfg_for(name, version="v0375")
+        cfg = env_cfg_for(name, version=version)
         cfg.events = {}
         cfg.terminations = {}
         cfg.rewards = {}
@@ -109,11 +98,28 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
         scene = project.add_scene_mjlab(specs[name].task_id, name=label, env_cfg=cfg)
         cmd = cfg.commands["twist"]
         ranges = cmd.ranges
-        crawl_limit = (-0.3, 0.3)
+        crawl_limit = (-0.5, 0.5) if version == "v038_pilot" else (-0.3, 0.3)
+        observations = cfg.observations["actor"]
+        if version == "v038_pilot" and name == "biped":
+            from mjlab.asset_zoo.robots.pikachu.pikachu_v038_constants import (
+                BIPED_STAND_HEIGHT,
+            )
+
+            from mjswan.mjlab import adapt_observations
+
+            observations = adapt_observations(observations)["actor"]
+            binding = mjswan.ObservationBinding(
+                ts_name="V038StandHold",
+                ts_src=str(HERE / "browser/gate_observation.ts"),
+            )
+            mjswan.register_observation("V038StandHold", binding)
+            observations.terms["stand_hold"] = mjswan.ObservationTermCfg(
+                func=binding, params={"stand_height": BIPED_STAND_HEIGHT}
+            )
         scene.add_policy(
             name=label,
-            policy=onnx.load(HERE / "models" / "v0375" / f"{name}.onnx"),
-            observations=cfg.observations["actor"],
+            policy=onnx.load(HERE / "models" / version / f"{name}.onnx"),
+            observations=observations,
             actions=cfg.actions,
             commands={
                 "twist": mjswan.velocity_command(
@@ -130,24 +136,34 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
             encoder_bias=[0.0] * len(specs[name].joint_names),
             initial_qpos=initial_qpos(cfg, specs[name]),
         )
-        if humans and name == "biped":
+        if humans:
             add_avatar_skins(scene, humans)
         if animals and name == "crawl":
             add_animal_skins(scene, animals)
+
+
+def build(
+    output_dir: Path = DIST, skins: Sequence[Path] = (), versions=tuple(VERSIONS)
+):
+    builder = mjswan.Builder(base_path="./")
+    for version in versions:
+        add_version(builder, version, skins)
     app = builder.build(output_dir=output_dir)
     output = Path(output_dir)
-    motion_source = (
-        HERE.parents[1]
-        / "mjlab_pikachu/src/mjlab/mocap/configs/v038/pikachu_v038_motions/motions"
-    )
+    motion_source = MJLAB_SRC_PATH / "mocap/configs/v038/pikachu_v038_motions/motions"
     motion_files = sorted(motion_source.glob("*.json"))
     if not motion_files:
         raise FileNotFoundError(f"V038 reference motions not found: {motion_source}")
-    motion_dest = output / "reference"
-    motion_dest.mkdir(exist_ok=True)
-    for path in motion_files:
-        shutil.copy2(path, motion_dest / path.name)
-    (motion_dest / "index.json").write_text(json.dumps([p.stem for p in motion_files]))
+    from mjswan.document.ids import name2id
+
+    for version in versions:
+        motion_dest = output / "reference" / name2id(VERSIONS[version])
+        motion_dest.mkdir(parents=True, exist_ok=True)
+        for path in motion_files:
+            shutil.copy2(path, motion_dest / path.name)
+        (motion_dest / "index.json").write_text(
+            json.dumps([p.stem for p in motion_files])
+        )
     plugin = output / "assets" / "plugins.js"
     digest = hashlib.sha256(plugin.read_bytes()).hexdigest()[:16]
     versioned = plugin.with_name(f"plugins-{digest}.js")
@@ -159,24 +175,70 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
     return app
 
 
-def ensure_models() -> None:
-    """Fail with the sync command, and compose the gate graph on its first build."""
+def ensure_models(versions=tuple(VERSIONS)) -> None:
+    """Verify actors and rebuild composed gates when their source contracts change."""
     missing = [name for name in MODEL_FILES if not (MODELS / name).exists()]
-    if missing:
+    if missing and "v0375" in versions:
         raise SystemExit(
             f"Missing model files in {MODELS}: {', '.join(missing)}\n"
             "Sync them from the mjlab checkout first:\n"
             "  uv run --project ../mjlab python -m pikachu.gate.sync_models"
         )
-    if not (MODELS / "gate_wide.onnx").exists():
-        print("Composing models/v0375/gate_wide.onnx (first build only)...")
+    if "v038_pilot" in versions:
+        sync_pilot()
+    for version in versions:
+        folder = HERE / "models" / version
+        inputs = [folder / name for name in MODEL_FILES]
+        inputs += [HERE / "gate/compose.py", HERE / "gate/wide.py"]
+        inputs.append(MJLAB_SRC_PATH / "sim2sim/export_onnx.py")
+        if version == "v038_pilot":
+            inputs.append(
+                MJLAB_SRC_PATH
+                / "tasks/velocity/config/pikachu_v038/stand_hold_runner.py"
+            )
+        specs = build_controller_specs(version=version)
+        contract = json.dumps(
+            {
+                name: {"default": spec.default_joint_pos, "scale": spec.action_scale}
+                for name, spec in specs.items()
+            },
+            sort_keys=True,
+        ).encode()
+        fingerprint = hashlib.sha256(
+            contract + b"".join(path.read_bytes() for path in inputs)
+        ).hexdigest()
+        marker = folder / "gate_wide.gate.json"
+        graph = folder / "gate_wide.onnx"
+        if (
+            graph.exists()
+            and marker.exists()
+            and json.loads(marker.read_text()).get("sources_sha256") == fingerprint
+        ):
+            continue
         subprocess.run(
-            [sys.executable, "-m", "pikachu.gate.wide"], cwd=HERE.parent, check=True
+            [
+                sys.executable,
+                "-m",
+                "pikachu.gate.wide",
+                "--version",
+                version,
+                "--out",
+                str(graph),
+            ],
+            cwd=HERE.parent,
+            check=True,
         )
+        marker.write_text(json.dumps({"sources_sha256": fingerprint}) + "\n")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--version",
+        action="append",
+        choices=tuple(VERSIONS),
+        help="Robot profile to include (default: both).",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--build-only", action="store_true", help="Build pikachu/dist and exit."
@@ -217,11 +279,12 @@ def main() -> None:
             raise SystemExit(f"{out} is not built; run without --no-build first.")
         app = mjswan.MjswanApp(out)
     else:
-        ensure_models()
+        versions = tuple(dict.fromkeys(args.version or VERSIONS))
+        ensure_models(versions)
         paths = list(args.skin or [])
         if not args.no_skin and DEFAULT_SKINS.is_dir():
             paths.insert(0, DEFAULT_SKINS)
-        app = build(out, collect_skins(paths))
+        app = build(out, collect_skins(paths), versions)
     if not args.build_only:
         app.launch(host=args.host, port=args.port, open_browser=not args.no_open)
 

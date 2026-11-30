@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { CommandDescriptor, MjswanEngine } from '../engine';
 import { isEditableElement } from './keys';
+import { crawlLimits } from './crawlLimits';
 
 /**
  * Keyboard driving for a scene whose MDP has a `twist` command: W/S forward and back,
@@ -17,8 +18,6 @@ const SPEED_FRACTION = 0.75;
 const RAMP_SECONDS = 0.8;
 /** Writes per second while ramping; each write rebuilds the engine's state snapshot. */
 const WRITE_INTERVAL_MS = 40;
-/** The gate's crawl clamp, applied as the panel applies it. */
-const CRAWL_LIMIT = 0.3;
 
 const DRIVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 
@@ -59,17 +58,18 @@ export interface TeleopReadout {
 function buildAxes(
   commands: readonly CommandDescriptor[],
   values: Readonly<Record<string, number>>,
+  project: string | null,
 ): AxesSpec {
   const posture = commands.find((command) => command.id === 'posture:biped');
   const crawl = posture !== undefined && (values['posture:biped'] ?? 1) < 0.5;
-  const limit = crawl ? CRAWL_LIMIT : Infinity;
   const axis = (name: string): AxisSpec | null => {
     const command = commands.find(
       (entry) => entry.id === `twist:${name}` && entry.type === 'slider',
     );
     if (!command) return null;
-    const hi = Math.min(command.max ?? 0, limit);
-    const lo = Math.max(command.min ?? 0, -limit);
+    const [min, max] = crawl ? crawlLimits(project) : [-Infinity, Infinity];
+    const hi = Math.min(command.max ?? 0, max);
+    const lo = Math.max(command.min ?? 0, min);
     const span = Math.max(Math.abs(hi), Math.abs(lo));
     return { id: command.id, hi, lo, rate: (SPEED_FRACTION * span) / RAMP_SECONDS };
   };
@@ -104,8 +104,9 @@ export function useKeyboardTeleop(
   engineRef: RefObject<MjswanEngine | null>,
   commands: readonly CommandDescriptor[],
   commandValues: Readonly<Record<string, number>>,
+  project: string | null = null,
 ): TeleopReadout {
-  const axes = useMemo(() => buildAxes(commands, commandValues), [commands, commandValues]);
+  const axes = useMemo(() => buildAxes(commands, commandValues, project), [commands, commandValues, project]);
 
   const axesRef = useRef(axes);
   const valuesRef = useRef(commandValues);

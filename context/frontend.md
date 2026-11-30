@@ -153,5 +153,20 @@ Rejected: relative imports into the template (they resolve only inside it and br
 `SceneInput.startPaused` loads a scene without starting the physics or policy loop.
 `engine.setKinematicPose` writes a complete named reference pose to a paused model,
 then forwards MuJoCo and refreshes the render snapshot. The root quaternion is xyzw.
-The Pikachu app uses a V038 scene with the gate environment, the same skin bindings,
-and a bundled JSON library; leaving reference mode reloads the V0375 gate.
+The Pikachu site uses one catalog project per robot profile (V038 Pilot and V0375),
+selected by Robot version at the top of the sidebar. Each project's Reference scene
+uses its own robot model and `reference/<project-id>/` JSON library. Leaving reference
+mode reloads that project's gate; changing version ends playback before loading the
+new robot. Camera and skin display choices carry across the reference toggle.
+
+V038 Pilot's browser binding mirrors native stand-hold anchor capture, timing and yaw
+coordinates. Its gate adds six hold channels to the shared physical state, uses the
+actual deterministic custom actor including residuals, follows each clip's duration,
+and resets the hold anchor after an upward transition. V0375 retains its existing
+observation layout and phase timing. Native qualification remains recorded separately
+from browser compatibility checks; known pilot failures are not relabeled as passed.
+The panel and keyboard share `teleop/crawlLimits.ts`: V038 Pilot uses +/-0.5 on
+each crawl axis (m/s for translation, rad/s for yaw), including the standalone crawl
+scene and gate binding. This user-selected preview range exceeds the native validated
+ranges and needs new native validation before promotion. V0375 keeps +/-0.3.
+Reference-library requests ignore stale responses after a robot version switch.

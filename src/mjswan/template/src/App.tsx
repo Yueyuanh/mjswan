@@ -119,6 +119,7 @@ function AppContent() {
     engineRef,
     engineState?.commands ?? NO_COMMANDS,
     engineState?.commandValues ?? NO_VALUES,
+    projectName,
   );
   const mdpHandlers = useMemo<MdpHandlers>(
     () => ({
@@ -311,15 +312,24 @@ function AppContent() {
     }
   }, [showLoading, hideLoading, withPlugins, skinBeside, skinEnabled]);
 
-  const referenceScene = project?.scenes.find((scene) => scene.name === 'V038 Reference');
+  const referenceScene = project?.name.startsWith('Pikachu ')
+    ? project.scenes.find((scene) => scene.name === 'Reference') : undefined;
+  const referenceBase = `${base}reference/${project?.id}/`;
   useEffect(() => {
+    let cancelled = false;
+    setReferenceNames([]);
+    setReferenceName(null);
     if (!referenceScene) return;
-    fetch(`${base}reference/index.json`).then((response) => {
+    fetch(`${referenceBase}index.json`).then((response) => {
       if (!response.ok) throw new Error(`Reference library: ${response.status}`);
       return response.json() as Promise<string[]>;
-    }).then((names) => { setReferenceNames(names); setReferenceName(names.includes('stand_idle') ? 'stand_idle' : names[0] ?? null); })
-      .catch((error) => console.error('Reference library failed:', error));
-  }, [base, referenceScene]);
+    }).then((names) => {
+      if (cancelled) return;
+      setReferenceNames(names);
+      setReferenceName(names.includes('stand_idle') ? 'stand_idle' : names[0] ?? null);
+    }).catch((error) => { if (!cancelled) console.error('Reference library failed:', error); });
+    return () => { cancelled = true; };
+  }, [referenceBase, referenceScene]);
 
   const switchReference = useCallback(async (enabled: boolean) => {
     const engine = engineRef.current;
@@ -327,7 +337,7 @@ function AppContent() {
     referenceSwitch.current = true;
     const camera = engine.camera.get();
     const viewState = engine.getState();
-    showLoading(enabled ? 'Loading V038 reference…' : 'Restoring V0375 gate…');
+    showLoading(enabled ? 'Loading reference…' : 'Restoring robot control…');
     try {
       if (enabled) {
         gateSnapshot.current = engine.getState();
@@ -365,7 +375,7 @@ function AppContent() {
     let animation = 0;
     let start = 0;
     type Frame = { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> };
-    fetch(`${base}reference/${encodeURIComponent(referenceName)}.json`).then((response) => {
+    fetch(`${referenceBase}${encodeURIComponent(referenceName)}.json`).then((response) => {
       if (!response.ok) throw new Error(`Reference motion: ${response.status}`);
       return response.json() as Promise<{ fps: number; keyframes: Frame[] }>;
     }).then((clip) => {
@@ -391,7 +401,7 @@ function AppContent() {
       animation = requestAnimationFrame(draw);
     }).catch((error) => console.error('Reference motion failed:', error));
     return () => { cancelled = true; cancelAnimationFrame(animation); };
-  }, [base, referenceEnabled, referenceName, referenceNames, referencePlaying]);
+  }, [referenceBase, referenceEnabled, referenceName, referenceNames, referencePlaying]);
 
   const handleSceneChange = useCallback(async (value: string | null) => {
     const scene = project?.scenes.find((s) => s.name === value);
@@ -401,6 +411,11 @@ function AppContent() {
   const handleProjectChange = useCallback(async (value: string | null) => {
     const next = catalog?.projects.find((p) => p.name === value);
     if (!next) return;
+    if (referenceSwitch.current) return;
+    referenceActive.current = false;
+    setReferenceEnabled(false);
+    referenceElapsed.current = 0;
+    gateSnapshot.current = null;
     setProjectName(next.name);
     if (next.scenes[0]) await loadScene(next.scenes[0]);
   }, [catalog, loadScene]);
@@ -582,7 +597,7 @@ function AppContent() {
             projectValue={project?.name ?? null}
             projectLabel={project?.name ?? ''}
             onProjectChange={handleProjectChange}
-            scenes={options((project?.scenes ?? []).filter((s) => s.name !== 'V038 Reference'))}
+            scenes={options((project?.scenes ?? []).filter((s) => s.id !== referenceScene?.id))}
             sceneValue={sceneName}
             onSceneChange={handleSceneChange}
             splats={options(sceneEntry.splats)}

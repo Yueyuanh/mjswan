@@ -33,13 +33,20 @@ def clip_data(path):
         }
 
 
-def add_gate(project, humans=(), animals=()):
-    specs = build_controller_specs(version="v0375")
-    cfg = make_sim2sim_env_cfg(version="v0375")
-    biped_cfg = env_cfg_for("biped", version="v0375")
-    crawl_cfg = env_cfg_for("crawl", version="v0375")
+def add_gate(project, humans=(), animals=(), *, version="v0375"):
+    specs = build_controller_specs(version=version)
+    cfg = make_sim2sim_env_cfg(version=version)
+    biped_cfg = env_cfg_for("biped", version=version)
+    crawl_cfg = env_cfg_for("crawl", version=version)
     biped = adapt_observations(biped_cfg.observations["actor"])["actor"].terms
     crawl = adapt_observations(crawl_cfg.observations["actor"])["actor"].terms
+    hold_config = {}
+    if version == "v038_pilot":
+        from mjlab.asset_zoo.robots.pikachu.pikachu_v038_constants import (
+            BIPED_STAND_HEIGHT,
+        )
+
+        hold_config["stand_height"] = BIPED_STAND_HEIGHT
     binding = mjswan.ObservationBinding(
         ts_name="GateReference", ts_src=str(HERE / "browser/gate_observation.ts")
     )
@@ -57,25 +64,29 @@ def add_gate(project, humans=(), animals=()):
         "joint_pos": mjswan.ObservationTermCfg(func=absolute_joint_pos),
         "joint_vel": biped["joint_vel"],
         "last_action": mjswan.ObservationTermCfg(func=mdp.last_action),
-        "twist": mjswan.ObservationTermCfg(func=twist_binding),
+        "twist": mjswan.ObservationTermCfg(
+            func=twist_binding, params={"pilot": version == "v038_pilot"}
+        ),
         "crawl_phase": crawl["crawl_phase"],
         "gate_reference": mjswan.ObservationTermCfg(
             func=binding,
             params={
                 "down": clip_data(cfg.commands["motion_down"].motion_file),
                 "up": clip_data(cfg.commands["motion_up"].motion_file),
+                "pilot": version == "v038_pilot",
+                **hold_config,
             },
         ),
     }
     scene = project.add_scene_mjlab(
-        "Mjlab-Tracking-Flat-Pikachu-V037-Down",
+        specs["transition_down"].task_id,
         name="Gated posture transition",
         env_cfg=cfg,
     )
     ranges = biped_cfg.commands["twist"].ranges
     scene.add_policy(
         name="Four-policy gate",
-        policy=onnx.load(HERE / "models/v0375/gate_wide.onnx"),
+        policy=onnx.load(HERE / "models" / version / "gate_wide.onnx"),
         observations=mjswan.ObservationGroupCfg(terms=terms),
         actions=cfg.actions,
         commands={

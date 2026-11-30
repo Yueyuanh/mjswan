@@ -40,6 +40,7 @@ import { SplatSection } from './SplatSection';
 import { ViewerGuiSection, type ViewerGuiBinding } from './ViewerGuiSection';
 import VIEWER_GUI_PATHS from './viewer_gui_bindings.json';
 import { isEditableElement } from '../teleop/keys';
+import { crawlLimits } from '../teleop/crawlLimits';
 import type { ViewerGuiNode } from '../manifest';
 import type {
   CommandDescriptor,
@@ -181,7 +182,7 @@ function SliderControl({
   onChange: (id: string, value: number) => void;
   disabled?: boolean;
   enabledWhenValue?: number;
-  limit?: number;
+  limit?: readonly [number, number];
 }) {
   const dependencyDisabled = command.enabledWhen !== undefined && (enabledWhenValue ?? 0) < 0.5;
   const isDisabled = disabled || dependencyDisabled;
@@ -192,8 +193,8 @@ function SliderControl({
   const range = command.adjustableRange;
   const [reach, setReach] = useState(range?.default ?? 0);
   // `min`/`max` are declared optional because they are slider-only; a slider has them.
-  const min = Math.max(range ? -reach : (command.min ?? 0), limit === undefined ? -Infinity : -limit);
-  const max = Math.min(range ? reach : (command.max ?? 1), limit === undefined ? Infinity : limit);
+  const min = Math.max(range ? -reach : (command.min ?? 0), limit?.[0] ?? -Infinity);
+  const max = Math.min(range ? reach : (command.max ?? 1), limit?.[1] ?? Infinity);
 
   // Narrowing the reach past the current value would leave the thumb outside the
   // track, so bring the command with it rather than showing a stale position.
@@ -210,7 +211,7 @@ function SliderControl({
           label={range.label ?? `Max ${command.label}`}
           value={reach}
           min={range.min}
-          max={limit === undefined ? range.max : Math.min(range.max, limit)}
+          max={limit === undefined ? range.max : Math.min(range.max, Math.max(-limit[0], limit[1]))}
           step={range.step}
           onChange={setReach}
           disabled={isDisabled}
@@ -661,6 +662,12 @@ function ControlPanel(props: ControlPanelProps) {
       </FloatingPanel.Handle>
       <FloatingPanel.Contents>
         <Box pt="0.375em">
+          {projects.length > 1 && projects.every((project) => project.label.startsWith('Pikachu ')) && (
+            <LabeledInput id="robot-version-select" label="Robot version">
+              <Select id="robot-version-select" data={projects} value={projectValue}
+                onChange={onProjectChange} allowDeselect={false} size="xs" />
+            </LabeledInput>
+          )}
           {scenes.length > 0 && (
             <LabeledInput id="scene-select" label="Scene">
               <Select
@@ -847,7 +854,7 @@ function ControlPanel(props: ControlPanelProps) {
                           value={commandValues[command.id] ?? 0}
                           onChange={onCommandChange}
                           disabled={!commandsEnabled}
-                          limit={command.group === 'twist' && commands.some(c => c.id === 'posture:biped' && c.label === 'Biped (off: crawl)') && (commandValues['posture:biped'] ?? 1) < 0.5 ? 0.3 : undefined}
+                          limit={command.group === 'twist' && commands.some(c => c.id === 'posture:biped' && c.label === 'Biped (off: crawl)') && (commandValues['posture:biped'] ?? 1) < 0.5 ? crawlLimits(projectValue) : undefined}
                           enabledWhenValue={
                             command.enabledWhen
                               ? commandValues[`${command.group}:${command.enabledWhen}`]

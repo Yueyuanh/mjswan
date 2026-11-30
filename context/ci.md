@@ -16,6 +16,14 @@ Every workflow installs Python dependencies from `uv.lock` alone (`uv sync --loc
 
 ## Deployment
 
+`pikachu_site` carries the Pikachu source and ignores `pikachu/dist/`. Version changes
+merge into that branch; `pikachu.browser.main` builds both supported robot profiles
+locally. `pikachu.browser.build_release` prepares a separate local `gh/pikachu_site`
+worktree from a complete build, retaining hosting configuration and refusing a dirty
+checkout. It never commits, pushes or changes hosting settings. The static branch
+contains only release files at its root. Cloud publication requires the user's
+explicit instruction after local review; old publication branches remain available.
+
 Pikachu ONNX promotion requires passing local native sim2sim validation of the exact
 exported policy with the intended robot and control configuration before it enters
 the browser app or published site. Record the checksum, validation command/configuration

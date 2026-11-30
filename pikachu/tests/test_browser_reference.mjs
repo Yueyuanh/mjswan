@@ -11,7 +11,7 @@ const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 try {
-  await page.route(/\/reference\/(stand_idle|stand_wave)\.json$/, (route) => route.fulfill({
+  await page.route(/\/reference\/[^/]+\/(stand_idle|stand_wave)\.json$/, (route) => route.fulfill({
     json: { fps: 30, keyframes: [
       { root_pos: [0, 0, 0.22], root_quat: [0, 0, 0, 1], joint_pos: {} },
       { root_pos: [0, 0, 0.22], root_quat: [0, 0, 0, 1], joint_pos: {} },
@@ -35,7 +35,7 @@ try {
   await page.getByRole('button', {name: 'Pause', exact: true}).click();
   await page.getByRole('button', {name: 'Play', exact: true}).click();
   await page.getByRole('textbox', {name: 'Motion', exact: true}).click();
-  const nextMotion = page.waitForResponse((response) => response.url().endsWith('/reference/stand_to_crawl.json') && response.ok());
+  const nextMotion = page.waitForResponse((response) => response.url().endsWith('/stand_to_crawl.json') && response.ok());
   await page.getByRole('option', {name: 'stand_to_crawl', exact: true}).click();
   await nextMotion;
   await page.waitForTimeout(1000);

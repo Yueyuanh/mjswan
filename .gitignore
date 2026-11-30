@@ -88,6 +88,5 @@ src/mjswan/template/public/_headers
 /pikachu/models/**/*.onnx
 /pikachu/models/**/*gate.json
 
-# This branch carries the built Pikachu site for static hosting.
-!/pikachu/dist/
-!/pikachu/dist/pikachu_v0375/*/assets/pikachu_v1.vrm
+# The source branch builds locally; gh/pikachu_site holds the published files.
+/pikachu/dist/

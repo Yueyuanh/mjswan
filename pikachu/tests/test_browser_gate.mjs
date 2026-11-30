@@ -20,7 +20,7 @@ page.on('request', request => {
 });
 try {
   const base = process.env.PIKACHU_TEST_URL || 'http://127.0.0.1:8765/';
-  await page.goto(`${base}?pikachu_debug=1`);
+  await page.goto(`${base}?project=pikachu_v0375&pikachu_debug=1`);
   await page.waitForFunction(() => window.__pikachuGate, {timeout: 30000});
   assert.ok(pluginRequests.some(url => /plugins-[a-f0-9]{16}\.js/.test(url)), 'expected versioned plugin');
   const velocityBounds = async () => page.locator('[role="slider"]').evaluateAll(
@@ -58,7 +58,7 @@ try {
     const button = document.querySelector('button[aria-label="切换四足"]');
     return button && !button.disabled;
   });
-  await page.goto(`${base}?scene=quadruped_crawling`);
+  await page.goto(`${base}?project=pikachu_v0375&scene=quadruped_crawling`);
   await page.waitForFunction(() => document.querySelectorAll('[role="slider"]').length >= 3, {timeout: 30000});
   assert.deepEqual(await velocityBounds(), [[-.3, .3], [-.3, .3], [-.3, .3]]);
   assert.deepEqual(errors, []);

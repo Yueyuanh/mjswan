@@ -15,11 +15,12 @@ from pikachu.gate.compose import GateGraph
 
 
 class WideGateGraph(nn.Module):
-    """Map 148 values of physical state and gate state to 23 joint targets."""
+    """Map shared physical state and profile-specific gate state to joint targets."""
 
-    def __init__(self) -> None:
+    def __init__(self, version: str = "v0375") -> None:
         super().__init__()
-        self.gate = GateGraph()
+        self.pilot = version == "v038_pilot"
+        self.gate = GateGraph(version)
 
     def forward(self, obs):
         sensor_linear = obs[:, 0:3]
@@ -39,7 +40,7 @@ class WideGateGraph(nn.Module):
         reference = obs[:, 93:139]
         anchor_pos = obs[:, 139:142]
         anchor_ori = obs[:, 142:148]
-        moving = (target - state).abs() > 0.02
+        moving = (target - state).abs() > (1e-6 if self.pilot else 0.02)
         twist = torch.where(moving, torch.zeros_like(twist), twist)
         phase = torch.where(moving, torch.zeros_like(phase), phase)
 
@@ -56,6 +57,8 @@ class WideGateGraph(nn.Module):
             )
 
         biped = actor_obs("biped", (sensor_linear, sensor_angular, gravity), (twist,))
+        if self.pilot:
+            biped = torch.cat((biped, obs[:, 148:154]), dim=-1)
         crawl = actor_obs(
             "crawl", (heading_linear, heading_angular, gravity), (twist, phase)
         )
@@ -73,6 +76,7 @@ class WideGateGraph(nn.Module):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", choices=("v0375", "v038_pilot"), default="v0375")
     parser.add_argument(
         "--out",
         type=Path,
@@ -80,10 +84,11 @@ def main() -> None:
     )
     args = parser.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    graph = WideGateGraph().eval()
+    graph = WideGateGraph(args.version).eval()
+    width = 154 if args.version == "v038_pilot" else 148
     torch.onnx.export(
         graph,
-        torch.zeros(1, 148),
+        torch.zeros(1, width),
         str(args.out),
         input_names=["observation"],
         output_names=["joint_target"],
@@ -95,7 +100,7 @@ def main() -> None:
     torch.manual_seed(42)
     max_error = 0.0
     for i in range(64):
-        x = torch.randn(1, 148)
+        x = torch.randn(1, width)
         x[:, 89:91] = torch.rand(1, 2)
         x[:, 91] = i % 2
         x[:, 92] = (-1, 0, 1)[i % 3]

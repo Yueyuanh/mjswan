@@ -57,22 +57,26 @@ def test_composed_graph_matches_independent_actors():
             np.testing.assert_allclose(result, expected, atol=1e-4, rtol=1e-3)
 
 
-def test_wide_graph_matches_independent_actor_observations():
-    gate_path = MODELS / "gate_wide.onnx"
+@pytest.mark.parametrize("version", ["v0375", "v038_pilot"])
+def test_wide_graph_matches_independent_actor_observations(version):
+    models = MODELS.parent / version
+    gate_path = models / "gate_wide.onnx"
     if not gate_path.exists():
         pytest.skip("Run python -m pikachu.gate.wide first")
     gate = ort.InferenceSession(str(gate_path), providers=["CPUExecutionProvider"])
-    specs = build_controller_specs(version="v0375")
+    specs = build_controller_specs(version=version)
     names = ("biped", "crawl", "transition_down", "transition_up")
     actors = {
         n: ort.InferenceSession(
-            str(MODELS / f"{n}.onnx"), providers=["CPUExecutionProvider"]
+            str(models / f"{n}.onnx"), providers=["CPUExecutionProvider"]
         )
         for n in names
     }
     rng = np.random.default_rng(14)
     for i in range(24):
-        wide = rng.standard_normal((1, 148), dtype=np.float32)
+        wide = rng.standard_normal(
+            (1, 154 if version == "v038_pilot" else 148), dtype=np.float32
+        )
         target, state = (1.0, 0.25) if i % 2 else (0.0, 0.75)
         first = i % 3 == 0
         direction = 1 if target > state else -1
@@ -107,6 +111,8 @@ def test_wide_graph_matches_independent_actor_observations():
                 (prefix, wide[:, 15:38] - default, wide[:, 38:61], previous, suffix),
                 axis=1,
             )
+            if version == "v038_pilot" and name == "biped":
+                obs = np.concatenate((obs, wide[:, 148:154]), axis=1)
             session = actors[name]
             raw = session.run(None, {session.get_inputs()[0].name: obs})[0]
             outputs[name] = default + raw * scale

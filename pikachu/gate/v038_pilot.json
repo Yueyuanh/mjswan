@@ -1,0 +1,177 @@
+{
+  "status": "local-preview-only",
+  "base_commit": "379cd98720610daaf75cff1f8c7979a6650a3917",
+  "native_source_commit": "132b769ae2035c8cc79aacce9ae635fd1a624dad",
+  "spec_read": [
+    "spec/agent-defaults.md",
+    "spec/git-management.md",
+    "spec/pre-train-corpus.md",
+    "spec/model-import.md"
+  ],
+  "policy_sha256": {
+    "biped.onnx": "1448bb7aa36a85dad7f2afc0c69cbad0b93de369b07f30158b7a92d9d8615ebc",
+    "crawl.onnx": "5815286714eea94ef98e7896053a8e6d8fde1bd6dce1aed66380bda7d01f4e1c",
+    "transition_down.onnx": "a61fbb6ea0726b45feb105f322e26e597315b05f35079506aaadb57ae425ff94",
+    "transition_up.onnx": "79e8eef6da54a6f9f561a3dfd695f1bd2a3d865243bf9ee98ffeacbfbca04c62"
+  },
+  "native_validation": {
+    "execution_status": "completed",
+    "nominal_cases_completed": 8,
+    "nominal_cases_passed": 6,
+    "recommended": false,
+    "cases": [
+      {
+        "consumer": "sim2sim",
+        "scenario": "biped_hold",
+        "summary": "evaluation/sim2sim/biped_hold/metrics/metrics_sim2sim_biped_hold_50hz.summary.json",
+        "summary_sha256": "1cd1605a95160751ee3b7cd5653741b208332d693334aa837e2109b5d6ba883e",
+        "video": "evaluation/sim2sim/biped_hold/evaluation/video/fixed__metrics_sim2sim_biped_hold_50hz.mp4",
+        "video_sha256": "9dec567645c1113b7d9536e62a5ae4db03eb0d6c9fbca53953a1d865eaee3e3b",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.22462791562080384,
+        "actual_vx_final2s": -4.612880443346512e-06
+      },
+      {
+        "consumer": "sim2sim",
+        "scenario": "crawl_forward",
+        "summary": "evaluation/sim2sim/crawl_forward/metrics/metrics_sim2sim_crawl_forward_50hz.summary.json",
+        "summary_sha256": "f2d1c83399206c20b1e06dc097f0b72df04cd675f2021a9fc88e4f622e51fcaf",
+        "video": "evaluation/sim2sim/crawl_forward/evaluation/video/fixed__metrics_sim2sim_crawl_forward_50hz.mp4",
+        "video_sha256": "eedb4d0762521342f982937426ceafc7028345179b6166cd40d4e7d5a1f2192e",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.22651848763227464,
+        "actual_vx_final2s": 0.38906043767929077
+      },
+      {
+        "consumer": "sim2sim",
+        "scenario": "down_cycle",
+        "summary": "evaluation/sim2sim/down_cycle/metrics/metrics_sim2sim_down_cycle_50hz.summary.json",
+        "summary_sha256": "550e2144197ee13032db4020b18a301c8dbddc5e501adafd4dfce638d667c113",
+        "video": "evaluation/sim2sim/down_cycle/evaluation/video/fixed__metrics_sim2sim_down_cycle_50hz.mp4",
+        "video_sha256": "a4c2ed35df5e1d5262d75129e0fa96d714c5c878ad42ded78bed318905a68597",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.22644096374511719,
+        "actual_vx_final2s": 0.3892056283354759
+      },
+      {
+        "consumer": "sim2sim",
+        "scenario": "up_cycle",
+        "summary": "evaluation/sim2sim/up_cycle/metrics/metrics_sim2sim_up_cycle_50hz.summary.json",
+        "summary_sha256": "92172e8f7f2bec838e39e106da27316c611295f35a61130e75a305e78356604a",
+        "video": "evaluation/sim2sim/up_cycle/evaluation/video/fixed__metrics_sim2sim_up_cycle_50hz.mp4",
+        "video_sha256": "1b300bebd96fb58bd136cebcf865bd1f8d843b67c3c90973e8b86ad133b30e83",
+        "behavior_passed": false,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": false,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.2258393198251724,
+        "actual_vx_final2s": -0.0006945428145468213
+      },
+      {
+        "consumer": "sim2sim_gate",
+        "scenario": "biped_hold",
+        "summary": "evaluation/sim2sim_gate/biped_hold/metrics/metrics_sim2sim_gate_biped_hold_50hz.summary.json",
+        "summary_sha256": "7b3d69a279c5c126e79340c9be8a1a7f31b3b20d25798342833b6376d57fc7dc",
+        "video": "evaluation/sim2sim_gate/biped_hold/evaluation/video/fixed__metrics_sim2sim_gate_biped_hold_50hz.mp4",
+        "video_sha256": "d3b9fe8eb4150989a111e1302c05128f4d7b9c59794ef4af7812ffd90c0f602c",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.22462791532278062,
+        "actual_vx_final2s": -4.623951604116882e-06
+      },
+      {
+        "consumer": "sim2sim_gate",
+        "scenario": "crawl_forward",
+        "summary": "evaluation/sim2sim_gate/crawl_forward/metrics/metrics_sim2sim_gate_crawl_forward_50hz.summary.json",
+        "summary_sha256": "e2409eb285e1c7e0ba9c7f5289fd974bb2f0f8e551817c6524e9d41aaa7f9daa",
+        "video": "evaluation/sim2sim_gate/crawl_forward/evaluation/video/fixed__metrics_sim2sim_gate_crawl_forward_50hz.mp4",
+        "video_sha256": "64f7cd5e478f61d1b995d66708c33c0a4ae488ae363386c98b28b3305bfedf3a",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.2264471971988678,
+        "actual_vx_final2s": 0.38933772295713426
+      },
+      {
+        "consumer": "sim2sim_gate",
+        "scenario": "down_cycle",
+        "summary": "evaluation/sim2sim_gate/down_cycle/metrics/metrics_sim2sim_gate_down_cycle_50hz.summary.json",
+        "summary_sha256": "e2c8cb2398aaa108e10011b35dbf36a3d9f0d1b8c611e1d036782b4f15f49bd8",
+        "video": "evaluation/sim2sim_gate/down_cycle/evaluation/video/fixed__metrics_sim2sim_gate_down_cycle_50hz.mp4",
+        "video_sha256": "5ee81081615b33f1fbf793d6403191b21716d7a912f88b42e5c68a9edf9b74aa",
+        "behavior_passed": true,
+        "survival": true,
+        "endpoint_quality": true,
+        "command_response": true,
+        "actuator_guardrail": true,
+        "last_second_height_m": 0.22642790734767915,
+        "actual_vx_final2s": 0.38916360050439835
+      },
+      {
+        "consumer": "sim2sim_gate",
+        "scenario": "up_cycle",
+        "summary": "evaluation/sim2sim_gate/up_cycle/metrics/metrics_sim2sim_gate_up_cycle_50hz.summary.json",
+        "summary_sha256": "6e41f9b38aeea88594598eb5b6e7bfc5ff3998b7ef8f216e24c2057c8e2b0bbc",
+        "video": "evaluation/sim2sim_gate/up_cycle/evaluation/video/fixed__metrics_sim2sim_gate_up_cycle_50hz.mp4",
+        "video_sha256": "438035dea91fc383c016d74e68818819a40888c8648f64d1bf97394980b7c27f",
+        "behavior_passed": false,
+        "survival": false,
+        "endpoint_quality": false,
+        "command_response": false,
+        "actuator_guardrail": false,
+        "last_second_height_m": 0.15878798604011535,
+        "actual_vx_final2s": -0.015703439228236676
+      }
+    ]
+  },
+  "scope": "Explicit user-requested local pilot integration. Native gate-up and post-up locomotion failures remain; no stable recommendation or cloud publication.",
+  "browser_control": {
+    "crawl_forward_m_s": [
+      -0.5,
+      0.5
+    ],
+    "crawl_lateral_m_s": [
+      -0.5,
+      0.5
+    ],
+    "crawl_yaw_rad_s": [
+      -0.5,
+      0.5
+    ],
+    "native_validation_covers_these_ranges": false,
+    "promotion_eligible": false
+  },
+  "native_validation_command_template": "uv run python scripts/pipelines/eval_v038_pilot_consumers.py --consumer <sim2sim|sim2sim_gate> --scenario <biped_hold|crawl_forward|down_cycle|up_cycle>",
+  "browser_validation": {
+    "gate_onnx_sha256": "9b339cade1b0bf3b309db632ba65334bed5d0acacd70aeed527ff2fa40898a95",
+    "commands": [
+      "PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync pytest pikachu/tests/test_gate_graph.py pikachu/tests/test_browser_terms.py pikachu/tests/test_build_release.py -q",
+      "node pikachu/tests/test_gate_reference.mjs",
+      "PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_versions.mjs",
+      "PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_reference.mjs",
+      "PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_gate.mjs"
+    ],
+    "result": "Passed: graph parity, pose setup, release file protection, version switching, V1 skin, reference playback, +/-0.5 crawl slider bounds and keyboard input, V0375 gate regression.",
+    "frontend_suite": "1166 passed, 1 skipped; TypeScript and ESLint passed.",
+    "python_general_suite": "1444 passed, 8 skipped, 8 failed with the sibling mjlab_pikachu environment. All eight failures reproduced against source commit 379cd987.",
+    "scope": "Browser compatibility only. Does not replace native qualification or validate locomotion at the expanded crawl limits."
+  }
+}

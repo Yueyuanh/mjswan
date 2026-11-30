@@ -1,4 +1,4 @@
-"""Build a stateless V0375 gate graph for later browser integration."""
+"""Build stateless gate graphs from the pinned native actor checkpoints."""
 
 from __future__ import annotations
 
@@ -20,13 +20,18 @@ from torch import nn
 class GateGraph(nn.Module):
     """Combine four actors; callers supply the real per-actor observations."""
 
-    def __init__(self) -> None:
+    def __init__(self, version: str = "v0375") -> None:
         super().__init__()
-        specs = build_controller_specs(version="v0375")
+        specs = build_controller_specs(version=version)
         self.actors = nn.ModuleDict()
         for name in ALL_CONTROLLERS:
             actor = build_torch_actor(specs[name].checkpoint)
-            self.actors[name] = actor.model.as_onnx(verbose=False).eval()
+            if version == "v038_pilot":
+                from mjlab.sim2sim.export_onnx import DeterministicActorOnnx
+
+                self.actors[name] = DeterministicActorOnnx(actor)
+            else:
+                self.actors[name] = actor.model.as_onnx(verbose=False).eval()
             self.register_buffer(
                 name + "_default", torch.tensor(specs[name].default_joint_pos)
             )
