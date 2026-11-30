@@ -5,6 +5,14 @@ root for GitHub Pages and Cloudflare. Existing publication branches remain uncha
 Preparing a release is local; pushing or changing hosting settings is a separate,
 explicit publication step.
 
+From the `mjswan` repository directory, build and open the browser app:
+
+```sh
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main
+```
+
 ## Robot versions
 
 The sidebar's **Robot version** selector switches between **Pikachu V038 Pilot**
@@ -16,7 +24,7 @@ V038 Pilot uses the exact ONNX exports from `mjlab_pikachu`'s native
 `sim2sim --v038-pilot` and `sim2sim_gate --v038-pilot` consumers. Its 87-value biped
 input includes six stand-hold channels and the custom residual actor. Gate transitions
 follow the native clip duration and reset the hold anchor after standing up.
-The V038 gate uses `endpoint_mix=0.5`, matching
+The V038 gate uses `endpoint_mix=0.5`, matching this command run from `mjlab_pikachu`:
 `uv run python -m mjlab.sim2sim_gate --v038-pilot --endpoint-mix 0.5`.
 This halves the steady-policy weight during transitions, giving the transition actor
 more control. Once the transition ends, the steady policy takes over fully.
@@ -48,13 +56,9 @@ preview preserves its known failures and does not claim stable promotion.
 ## Local build and testing
 
 Use the sibling `mjlab_pikachu` checkout containing the V038 pilot bundle, checkpoints,
-ONNX exports, native validation reports and mocap references. From this repository:
-
-To build and launch in one command:
-
-```sh
-env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main
-```
+ONNX exports, native validation reports and mocap references. Run the following
+commands from the `mjswan` repository directory, or use the build-and-launch command
+at the top of this page.
 
 Use `../mjlab_pikachu`, since the older `../mjlab` checkout does not contain V038
 Pilot. Unsetting `VIRTUAL_ENV` for this command avoids uv's active-environment warning;
@@ -62,8 +66,13 @@ the build intentionally uses `mjlab_pikachu/.venv`. `PYTHONPATH` selects the loc
 mjswan and Pikachu sources. To build and serve separately:
 
 ```sh
-PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --build-only
-PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync python -m pikachu.browser.main --no-build --host 127.0.0.1 --port 8096 --no-open
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main --build-only
+
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main --no-build --host 127.0.0.1 --port 8096 --no-open
 ```
 
 The first command builds both versions into the ignored `pikachu/dist/` directory.
@@ -86,7 +95,9 @@ crawl scene. The panel, keyboard and gate input clamp agree. This exceeds the na
 validation ranges, so those reports do not qualify this configuration for promotion.
 
 ```sh
-PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync pytest pikachu/tests/test_gate_graph.py -q
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  pytest pikachu/tests/test_gate_graph.py -q
 node pikachu/tests/test_gate_reference.mjs
 PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_versions.mjs
 PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_reference.mjs
@@ -101,7 +112,7 @@ hardware readiness. Reset is available after a fall.
 After reviewing the local build:
 
 ```sh
-uv run --no-sync python -m pikachu.browser.build_release
+env -u VIRTUAL_ENV uv run --no-sync python -m pikachu.browser.build_release
 ```
 
 This creates a local checkout of `gh/pikachu_site` at `pikachu/.cache/site_release/`,
