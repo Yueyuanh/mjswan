@@ -20,6 +20,7 @@ from typing import Sequence
 
 import mjswan
 from mjswan.document.skin import read_skin_file
+from mjswan.rig.pose import euler_to_quat, quat_mul
 from pikachu.browser import avatar_skin_v1
 
 #: Avatar head height over the floor, in metres: the robot's head link sits around 0.5 m.
@@ -61,9 +62,8 @@ TAIL_BONES = {
     "pikachu_v1": avatar_skin_v1.EXTRA_BONES,
 }
 
-#: Per-file factors where the authored size is not the wanted one. The hand-made suit
-#: is authored a bit small for the robot; 1.6 was measured by eye against the robot.
-SCALE_FACTORS = {"pikachu_v1": 1.6}
+#: Per-file factors for fitting an avatar's authored size to the robot.
+SCALE_FACTORS = {"pikachu_v1": 1.7}
 
 #: Scaled copies live in the ignored cache, so the repo's own skins stay as authored.
 SCALED_DIR = Path(__file__).resolve().parents[1] / ".cache" / "scaled"
@@ -83,7 +83,7 @@ def scale_for(source: Path) -> float:
 
 
 def scaled_copy(source: Path, factor: float) -> Path:
-    """The same VRM with ``factor`` written onto the skeleton roots' node scale."""
+    """A cached VRM scaled at its roots, with V1's tail offset and ear springs."""
     data = source.read_bytes()
     magic, version, _ = struct.unpack_from("<III", data, 0)
     if magic != 0x46546C67 or version != 2:
@@ -97,6 +97,29 @@ def scaled_copy(source: Path, factor: float) -> Path:
             continue
         scale = node.get("scale", [1.0, 1.0, 1.0])
         node["scale"] = [value * factor for value in scale]
+    if source.stem == "pikachu_v1":
+        tail = next(node for node in gltf["nodes"] if node.get("name") == "Tail1")
+        tail["rotation"] = quat_mul(
+            tail.get("rotation", [0.0, 0.0, 0.0, 1.0]),
+            euler_to_quat(avatar_skin_v1.TAIL_OFFSET),
+        )
+        nodes = {node.get("name"): index for index, node in enumerate(gltf["nodes"])}
+        gltf["extensions"]["VRM"]["secondaryAnimation"] = {
+            "boneGroups": [
+                {
+                    "comment": "Pikachu V1 ears",
+                    "bones": [nodes[name] for name in avatar_skin_v1.EAR_SPRING_ROOTS],
+                    "center": -1,
+                    "colliderGroups": [],
+                    "stiffiness": avatar_skin_v1.EAR_SPRING_STIFFNESS,
+                    "dragForce": avatar_skin_v1.EAR_SPRING_DRAG,
+                    "gravityDir": {"x": 0, "y": -1, "z": 0},
+                    "gravityPower": 0,
+                    "hitRadius": 0,
+                }
+            ],
+            "colliderGroups": [],
+        }
     payload = json.dumps(gltf, separators=(",", ":")).encode()
     payload += b" " * (-len(payload) % 4)
     binary = data[20 + json_len :]
@@ -117,7 +140,11 @@ def add_avatar_skins(scene, sources: Sequence[Path]) -> None:
     for source in sources:
         source = Path(source)
         factor = scale_for(source)
-        file = source if factor == 1.0 else scaled_copy(source, factor)
+        file = (
+            scaled_copy(source, factor)
+            if factor != 1.0 or source.stem == "pikachu_v1"
+            else source
+        )
         human_bones = read_skin_file(file).human_bones
         scene.add_skin(
             NAMES.get(source.stem, _prettify(source.stem)),
@@ -129,6 +156,7 @@ def add_avatar_skins(scene, sources: Sequence[Path]) -> None:
                     {
                         "retarget": avatar_skin_v1.RETARGET,
                         "height_ratio": avatar_skin_v1.HEIGHT_RATIO,
+                        "rest_offsets": avatar_skin_v1.REST_OFFSETS,
                     }
                     if source.stem == "pikachu_v1"
                     else {}

@@ -125,6 +125,8 @@ const DEFAULT_TERM_SEED = 0x5eed;
 
 /** The skin's Debug Viz switch, listed after mjlab's drawings and under "Enabled" alike. */
 const XRAY_SWITCH = 'xray';
+const SKIN_SKELETON_SWITCH = 'skin_skeleton';
+const SKIN_SPRINGS_SWITCH = 'skin_springs';
 
 /**
  * Loaded with the first splat, not every scene (Spark is half a megabyte). Set before any
@@ -485,6 +487,18 @@ export class mjswanRuntime {
     },
   };
   private xray = false;
+  private readonly skinSkeletonSwitch: ViewerSwitch = {
+    label: 'Skin skeleton',
+    enabled: false,
+    apply: (visible) => {
+      if (this.skin) this.skin.skeleton.visible = visible;
+    },
+  };
+  private readonly skinSpringsSwitch: ViewerSwitch = {
+    label: 'Skin springs',
+    enabled: true,
+    apply: (enabled) => this.skin?.setSpringsEnabled(enabled),
+  };
   private readonly robotThrough = new SeeThrough();
   private cameraState: ViewerState;
   /** mjviser's "Track camera": whether the view follows the tracked body. */
@@ -1030,9 +1044,12 @@ export class mjswanRuntime {
       skin.bind(this.mujoco, this.mjModel);
       skin.setGraphics(this.graphics);
       this.scene.add(skin.root);
+      this.scene.add(skin.skeleton);
       this.skin = skin;
       this.drawRobotUnderSkin();
       if (skin.hiddenBodies.length) this.debugVizSet.addSwitch(XRAY_SWITCH, this.xraySwitch);
+      this.debugVizSet.addSwitch(SKIN_SKELETON_SWITCH, this.skinSkeletonSwitch);
+      if (skin.hasSprings) this.debugVizSet.addSwitch(SKIN_SPRINGS_SWITCH, this.skinSpringsSwitch);
     } catch (error) {
       console.warn('[mjswanRuntime] skin not loaded; the scene runs without it:', error);
     }
@@ -1043,6 +1060,8 @@ export class mjswanRuntime {
     if (!skin) return;
     this.skin = null;
     this.debugVizSet.removeSwitch(XRAY_SWITCH);
+    this.debugVizSet.removeSwitch(SKIN_SKELETON_SWITCH);
+    this.debugVizSet.removeSwitch(SKIN_SPRINGS_SWITCH);
     this.robotThrough.restore();
     // The materials it kept missed any graphics change made meanwhile.
     this.sceneGraphics?.apply(this.graphics);

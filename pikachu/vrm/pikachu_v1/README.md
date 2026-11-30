@@ -23,19 +23,24 @@
 | 最高点（耳朵） | y ≈ 0.459 |
 | 最低点 | y ≈ −0.027 |
 
-## 缩放：构建时 ×1.6
+## Scale, pose and ear springs
 
-这个皮套是按机器人做的，但相对机器人本体偏小，构建时统一放大 **1.6 倍**：
+`avatar_skin.py` sets `SCALE_FACTORS = {"pikachu_v1": 1.7}` and writes a cached VRM
+to `pikachu/.cache/scaled/pikachu_v1_x1.700.vrm`. The authored file stays unchanged.
+`HEIGHT_RATIO = None` measures placement from the scaled avatar and robot at rest.
 
-- 源文件**不改**；`avatar_skin.py` 的 `SCALE_FACTORS = {"pikachu_v1": 1.6}` 会把缩放写到
-  骨架根节点的 `scale` 上，生成副本：
-  `pikachu/.cache/scaled/pikachu_v1_x1.600.vrm`（git 忽略）；
-- 生成物仍是合法 VRM（three-vrm、mjswan 都能读）；
-- 缩放后整体约 **0.73 m 高**，`head` 约 0.40 m；
-- 想再调，改 `SCALE_FACTORS` 的数值即可；或者在 Blender 里把模型缩放到目标尺寸后重新
-  导出覆盖 `pikachu_v1.vrm`，并把该文件从 `SCALE_FACTORS` 移除。
+Adjust the V1 settings in `pikachu/browser/avatar_skin_v1.py`:
 
-`height_ratio` 为 1，让皮套的根高度跟随机器人，减少四足行走时的上下抖动。
+- `REST_OFFSETS`: angular corrections in degrees about the avatar's x, y, z axes.
+- `TAIL_OFFSET`: degrees about Tail1's local x, y, z axes, before robot motion.
+- `EAR_SPRING_STIFFNESS`: higher values make the ears stiffer.
+- `EAR_SPRING_DRAG`: higher values damp the motion faster.
+
+The cached file adds spring chains rooted at `Ear1_L` and `Ear1_R`, with zero gravity.
+In the web viewer, **Scene > Debug Viz > Skin skeleton** draws the avatar's bones.
+**Skin springs**, on by default, controls the ear sway; off restores the authored
+ear pose. Both switches persist across scene changes. Rebuild after changing the
+Python settings.
 
 ## humanoid 骨骼清单（VRM 0.x 名称 → 文件节点）
 

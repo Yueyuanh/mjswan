@@ -154,6 +154,8 @@ function findBody(mjModel: MjModel, name: string): number {
 export class Skin {
   /** Added to the scene by the runtime; holds the model at `offset`, facing the robot's way. */
   readonly root = new THREE.Group();
+  /** Added beside `root` in the scene, since SkeletonHelper uses world transforms. */
+  readonly skeleton: THREE.SkeletonHelper;
   /** With `hide_robot`, every body of the robot the root bone follows, whose meshes go undrawn. */
   hiddenBodies: number[] = [];
   private rig: RetargetRig | null = null;
@@ -189,6 +191,7 @@ export class Skin {
   private graphics: GraphicsSettings = DEFAULT_GRAPHICS;
   private springs: SpringPhysics | null = null;
   private springsBuilt = false;
+  private springsEnabled = true;
   /** With `retarget: 'position'`, every mapped bone, ancestors first; else empty. */
   private attached: Attachment[] = [];
   /** With `retarget: 'hybrid'`, every limb whose three bones are mapped; else empty. */
@@ -217,6 +220,13 @@ export class Skin {
     this.paint = paintable(model.scene);
     this.setGraphics(this.graphics);
     this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.SkeletonHelper(model.scene);
+    this.skeleton.name = 'Skin skeleton';
+    this.skeleton.visible = false;
+    this.skeleton.frustumCulled = false;
+    this.skeleton.renderOrder = 1000;
+    this.skeleton.setColors(new THREE.Color(0xffcc00), new THREE.Color(0x00ffff));
+    this.skeleton.raycast = () => {};
   }
 
   /**
@@ -595,6 +605,17 @@ export class Skin {
       dt === 0 || elapsed > STALL_SECONDS || this.rootTo.distanceTo(this.rootFrom) > TELEPORT_DISTANCE;
     if (restart) this.settle();
 
+    if (!this.springsEnabled) {
+      this.pose(rig, 1);
+      this.model.update(dt);
+      this.poseExtraBones();
+      this.root.updateMatrixWorld(true);
+      if (this.springs) this.springs.reset();
+      else this.model.springBoneManager?.reset();
+      this.settle();
+      return;
+    }
+
     if (this.springs) {
       // The anchors are interpolated between frames inside the spring model, so the
       // avatar is posed once.
@@ -682,6 +703,17 @@ export class Skin {
     return this.springs?.jointCount ?? 0;
   }
 
+  get hasSprings(): boolean {
+    return (this.model.springBoneManager?.joints.size ?? 0) > 0;
+  }
+
+  setSpringsEnabled(enabled: boolean): void {
+    if (this.springsEnabled === enabled) return;
+    this.springsEnabled = enabled;
+    // Restart at the next rendered pose so re-enabling does not reuse stale velocity.
+    this.lastTime = null;
+  }
+
   /** The bones at `alpha` of the way from the previous frame's pose to this one's. */
   private pose(rig: RetargetRig, alpha: number): void {
     for (const pose of this.poses.values()) {
@@ -748,6 +780,8 @@ export class Skin {
   }
 
   dispose(): void {
+    this.skeleton.removeFromParent();
+    this.skeleton.dispose();
     this.springs?.dispose();
     this.springs = null;
     this.root.removeFromParent();
