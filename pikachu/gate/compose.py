@@ -14,6 +14,7 @@ import torch
 from mjlab.sim2sim.config import ALL_CONTROLLERS
 from mjlab.sim2sim.controllers import build_controller_specs
 from mjlab.sim2sim.export_onnx import build_torch_actor
+from mjlab.sim2sim_gate.gating import gated_action
 from torch import nn
 
 
@@ -22,6 +23,7 @@ class GateGraph(nn.Module):
 
     def __init__(self, version: str = "v0375") -> None:
         super().__init__()
+        self.endpoint_mix = 0.5 if version == "v038_pilot" else 1.0
         specs = build_controller_specs(version=version)
         self.actors = nn.ModuleDict()
         for name in ALL_CONTROLLERS:
@@ -52,10 +54,11 @@ class GateGraph(nn.Module):
             + self.actors["transition_up"](transition_up) * self.transition_up_scale
         )
         endpoint = torch.lerp(c, b, p)
-        weight = (2 * p - 1).abs().pow(2)
         moving = torch.where(direction > 0, u, d)
         return torch.where(
-            direction == 0, endpoint, weight * endpoint + (1 - weight) * moving
+            direction == 0,
+            endpoint,
+            gated_action(endpoint, moving, p.flatten(), mix=self.endpoint_mix),
         )
 
 

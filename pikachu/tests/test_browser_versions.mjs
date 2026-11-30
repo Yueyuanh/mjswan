@@ -32,6 +32,16 @@ try {
   assert.deepEqual(await page.locator('[role="slider"]').evaluateAll(sliders =>
     sliders.slice(0, 3).map(slider => [Number(slider.getAttribute('aria-valuemin')), Number(slider.getAttribute('aria-valuemax'))])),
   [[-0.5, 0.5], [-0.5, 0.5], [-0.5, 0.5]]);
+  await page.getByRole('button', {name: '切换双足'}).click();
+  await page.waitForFunction(() => window.__pikachuGate?.phase === 1, {timeout: 90000});
+  const upTime = await page.evaluate(() => window.__pikachuGate.time);
+  await page.waitForFunction(time => window.__pikachuGate?.time > time + 1, upTime, {timeout: 90000});
+  const up = await page.evaluate(() => window.__pikachuGate);
+  const [, qx, qy] = up.rootQuat;
+  assert.ok(up.rootPos[2] > 0.18, `V038 post-transition standing height: ${up.rootPos[2]}`);
+  assert.ok(1 - 2 * (qx * qx + qy * qy) > 0.8, `V038 post-transition orientation: ${up.rootQuat}`);
+  await page.getByRole('button', {name: '切换四足'}).click();
+  await page.waitForFunction(() => window.__pikachuGate?.phase === 0, {timeout: 90000});
   await page.locator('canvas').first().click({position: {x: 400, y: 150}});
   await page.keyboard.down('w');
   await page.waitForFunction(() => Number(document.querySelector('input[inputmode="decimal"]')?.value) > 0.35);
@@ -60,7 +70,7 @@ try {
     sliders.slice(0, 3).map(slider => [Number(slider.getAttribute('aria-valuemin')), Number(slider.getAttribute('aria-valuemax'))])),
   [[-0.5, 0.5], [-0.5, 0.5], [-0.5, 0.5]]);
   assert.deepEqual(errors, []);
-  console.log(`Robot versions, V1 skin, reference and switch restoration passed; V038 root height ${pilot.rootPos[2].toFixed(4)} m.`);
+  console.log(`Robot versions, V1 skin, reference and switch restoration passed; V038 root height ${pilot.rootPos[2].toFixed(4)} m, post-transition ${up.rootPos[2].toFixed(4)} m.`);
 } finally {
   await browser.close();
 }

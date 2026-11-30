@@ -191,6 +191,7 @@ def ensure_models(versions=tuple(VERSIONS)) -> None:
         inputs = [folder / name for name in MODEL_FILES]
         inputs += [HERE / "gate/compose.py", HERE / "gate/wide.py"]
         inputs.append(MJLAB_SRC_PATH / "sim2sim/export_onnx.py")
+        inputs.append(MJLAB_SRC_PATH / "sim2sim_gate/gating.py")
         if version == "v038_pilot":
             inputs.append(
                 MJLAB_SRC_PATH

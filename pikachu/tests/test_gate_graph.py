@@ -5,7 +5,9 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 import pytest
+import torch
 from mjlab.sim2sim.controllers import build_controller_specs
+from mjlab.sim2sim_gate.gating import gated_action
 
 MODELS = Path(__file__).resolve().parents[1] / "models/v0375"
 
@@ -73,14 +75,16 @@ def test_wide_graph_matches_independent_actor_observations(version):
         for n in names
     }
     rng = np.random.default_rng(14)
-    for i in range(24):
+    for i in range(45):
         wide = rng.standard_normal(
             (1, 154 if version == "v038_pilot" else 148), dtype=np.float32
         )
-        target, state = (1.0, 0.25) if i % 2 else (0.0, 0.75)
-        first = i % 3 == 0
-        direction = 1 if target > state else -1
+        direction = (-1, 0, 1)[i % 3]
+        state = (0.0, 0.01, 0.25, 0.5, 0.75, 0.99, 1.0)[(i // 3) % 7]
+        target = state if direction == 0 else 1.0 if direction > 0 else 0.0
+        first = (i // 3) % 2 == 0
         wide[0, 89:93] = [target, state, first, direction]
+        wide[0, 84:89] = 0
         biped_prefix = wide[:, [*range(0, 6), *range(12, 15)]]
         crawl_prefix = wide[:, 6:15]
         transition_prefix = np.concatenate(
@@ -117,11 +121,17 @@ def test_wide_graph_matches_independent_actor_observations(version):
             raw = session.run(None, {session.get_inputs()[0].name: obs})[0]
             outputs[name] = default + raw * scale
         endpoint = (1 - state) * outputs["crawl"] + state * outputs["biped"]
-        weight = (2 * state - 1) ** 2
         expected = (
-            weight * endpoint
-            + (1 - weight)
-            * outputs["transition_up" if direction > 0 else "transition_down"]
+            endpoint
+            if direction == 0
+            else gated_action(
+                torch.from_numpy(endpoint),
+                torch.from_numpy(
+                    outputs["transition_up" if direction > 0 else "transition_down"]
+                ),
+                torch.tensor([state]),
+                mix=0.5 if version == "v038_pilot" else 1.0,
+            ).numpy()
         )
         actual = gate.run(None, {"observation": wide})[0]
         np.testing.assert_allclose(actual, expected, atol=1e-4, rtol=1e-3)

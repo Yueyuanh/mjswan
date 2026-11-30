@@ -165,6 +165,11 @@ actual deterministic custom actor including residuals, follows each clip's durat
 and resets the hold anchor after an upward transition. V0375 retains its existing
 observation layout and phase timing. Native qualification remains recorded separately
 from browser compatibility checks; known pilot failures are not relabeled as passed.
+V038 Pilot's composed gate uses native `sim2sim_gate.gating.gated_action` with
+`endpoint_mix=0.5`, equivalent to `--v038-pilot --endpoint-mix 0.5`. During a
+transition the endpoint weight is `0.5 * abs(2*p - 1)**2`; at rest the steady
+endpoint output is used directly. V0375 keeps `endpoint_mix=1.0`. Gate cache keys
+include the native gating implementation to invalidate exports when it changes.
 The panel and keyboard share `teleop/crawlLimits.ts`: V038 Pilot uses +/-0.5 on
 each crawl axis (m/s for translation, rad/s for yaw), including the standalone crawl
 scene and gate binding. This user-selected preview range exceeds the native validated

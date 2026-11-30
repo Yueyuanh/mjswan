@@ -157,11 +157,12 @@
       0.5
     ],
     "native_validation_covers_these_ranges": false,
-    "promotion_eligible": false
+    "promotion_eligible": false,
+    "endpoint_mix": 0.5
   },
   "native_validation_command_template": "uv run python scripts/pipelines/eval_v038_pilot_consumers.py --consumer <sim2sim|sim2sim_gate> --scenario <biped_hold|crawl_forward|down_cycle|up_cycle>",
   "browser_validation": {
-    "gate_onnx_sha256": "9b339cade1b0bf3b309db632ba65334bed5d0acacd70aeed527ff2fa40898a95",
+    "gate_onnx_sha256": "57af4479092bdf14556d0f415cb87f8573c78f891d1974144c4e5b5cdd7e6aac",
     "commands": [
       "PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync pytest pikachu/tests/test_gate_graph.py pikachu/tests/test_browser_terms.py pikachu/tests/test_build_release.py -q",
       "node pikachu/tests/test_gate_reference.mjs",
@@ -173,5 +174,19 @@
     "frontend_suite": "1166 passed, 1 skipped; TypeScript and ESLint passed.",
     "python_general_suite": "1444 passed, 8 skipped, 8 failed with the sibling mjlab_pikachu environment. All eight failures reproduced against source commit 379cd987.",
     "scope": "Browser compatibility only. Does not replace native qualification or validate locomotion at the expanded crawl limits."
+  },
+  "endpoint_mix_validation": {
+    "native_command": "uv run --no-sync python -m mjlab.sim2sim_gate --v038-pilot --endpoint-mix 0.5 --viewer none --max-steps 700 --script '20:quad,360:biped'",
+    "native_working_directory": "../mjlab_pikachu",
+    "native_result": "Completed 700 steps with exit code 0. Down transition reached crawl; up transition reached steady biped with final logged base height 0.225 m.",
+    "native_log_sha256": "2392bc060f113cca383519b954eeca468a1b38e33ccb68360b4d5d1ddff41363",
+    "native_gating_sha256": "8daebfbfcbacb1f73ebea7bd18f072fa5c84caa4670ec3ace98f913a99bf1509",
+    "composed_gate_onnx_sha256": "57af4479092bdf14556d0f415cb87f8573c78f891d1974144c4e5b5cdd7e6aac",
+    "formula": "During transitions: endpoint_weight = 0.5 * abs(2*p - 1)**2. At rest: endpoint output only.",
+    "parity_command": "PYTHONPATH=src:../mjlab_pikachu/src uv run --project ../mjlab_pikachu --no-sync pytest pikachu/tests/test_gate_graph.py -q",
+    "parity_result": "3 passed; exported ONNX compared against independent actor sessions and native gated_action at interior phases, endpoints and both transition directions, plus steady output.",
+    "scope": "Native nominal smoke check plus exported-graph numerical parity. Not a native rollout of the composed ONNX, a disturbance suite or qualification of the +/-0.5 crawl limits. Original bundle report failures are retained.",
+    "browser_command": "PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_versions.mjs",
+    "browser_result": "Robot versions, V1 skin, reference and switch restoration passed; V038 root height 0.2246 m, post-transition 0.2248 m."
   }
 }

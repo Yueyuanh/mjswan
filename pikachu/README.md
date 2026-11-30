@@ -16,6 +16,14 @@ V038 Pilot uses the exact ONNX exports from `mjlab_pikachu`'s native
 `sim2sim --v038-pilot` and `sim2sim_gate --v038-pilot` consumers. Its 87-value biped
 input includes six stand-hold channels and the custom residual actor. Gate transitions
 follow the native clip duration and reset the hold anchor after standing up.
+The V038 gate uses `endpoint_mix=0.5`, matching
+`uv run python -m mjlab.sim2sim_gate --v038-pilot --endpoint-mix 0.5`.
+This halves the steady-policy weight during transitions, giving the transition actor
+more control. Once the transition ends, the steady policy takes over fully.
+V0375 keeps its existing mix of 1.0.
+The 0.5 mix completed a 700-step native down/up smoke check and a browser down/up
+check, returning to standing heights of 0.225 m and 0.2248 m respectively. Commands,
+checksums and the validation scope are recorded in `gate/v038_pilot.json`.
 The four original actor files, checkpoints, native reports and checksums are recorded
 in `models/v038_pilot/manifest.json` and [gate/v038_pilot.json](gate/v038_pilot.json).
 ONNX files stay local and are copied into the static build.
