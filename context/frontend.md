@@ -147,3 +147,11 @@ Rejected: relative imports into the template (they resolve only inside it and br
 - Custom TS is a **permanent, trusted-only** capability, kept because it lets mjswan follow new research before mjswan can trace it. Local `mjswan view` / `serve`, mjlab use and the in-repo app load and register it.
 - The manifest's top-level `uses_custom_js` lets a consumer enforce a no-author-code policy with one read. **mjswan Cloud rejects such builds** (`publish` refuses them locally first, [cloud.md](cloud.md)): it renders untrusted documents in one shared engine, where author code would run with the platform's origin authority.
 - Rejected: sandboxing author code on Cloud as CodePen does. The threat is client-side (XSS-class, in a viewer's browser, never server-side), and CodePen's answer brings a permanent isolation burden (a separate origin, iframe sandbox, strict CSP, resource limits, ongoing vigilance) for something incidental to rendering a trained simulation. Also rejected: a QuickJS-in-WASM interpreter, a heavier trusted surface and slower per step. If Cloud ever needs arbitrary terms without an mjswan change, the structural route is author code compiled to a WASM module instantiated with an empty import object (it cannot name an effect, so one that needs one fails to instantiate) under a fuel and memory budget; nothing like it is built.
+
+## Kinematic reference poses
+
+`SceneInput.startPaused` loads a scene without starting the physics or policy loop.
+`engine.setKinematicPose` writes a complete named reference pose to a paused model,
+then forwards MuJoCo and refreshes the render snapshot. The root quaternion is xyzw.
+The Pikachu app uses a V038 scene with the gate environment, the same skin bindings,
+and a bundled JSON library; leaving reference mode reloads the V0375 gate.

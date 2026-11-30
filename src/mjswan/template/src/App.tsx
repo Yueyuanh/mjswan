@@ -103,6 +103,15 @@ function AppContent() {
   const [xray, setXray] = useState(() => new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1');
   const viewRef = useRef({ enabled: true, beside: new URLSearchParams(window.location.search).get(XRAY_PARAM) !== '1', xray: new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1' });
   const [engineState, setEngineState] = useState<MjswanEngineState | null>(null);
+  const [referenceEnabled, setReferenceEnabled] = useState(false);
+  const [referenceNames, setReferenceNames] = useState<string[]>([]);
+  const [referenceName, setReferenceName] = useState<string | null>(null);
+  const [referencePlaying, setReferencePlaying] = useState(true);
+  const referenceSwitch = useRef(false);
+  const referenceActive = useRef(false);
+  const gateSnapshot = useRef<MjswanEngineState | null>(null);
+  const referenceElapsed = useRef(0);
+
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<MjswanEngine | null>(null);
@@ -302,6 +311,88 @@ function AppContent() {
     }
   }, [showLoading, hideLoading, withPlugins, skinBeside, skinEnabled]);
 
+  const referenceScene = project?.scenes.find((scene) => scene.name === 'V038 Reference');
+  useEffect(() => {
+    if (!referenceScene) return;
+    fetch(`${base}reference/index.json`).then((response) => {
+      if (!response.ok) throw new Error(`Reference library: ${response.status}`);
+      return response.json() as Promise<string[]>;
+    }).then((names) => { setReferenceNames(names); setReferenceName(names.includes('stand_idle') ? 'stand_idle' : names[0] ?? null); })
+      .catch((error) => console.error('Reference library failed:', error));
+  }, [base, referenceScene]);
+
+  const switchReference = useCallback(async (enabled: boolean) => {
+    const engine = engineRef.current;
+    if (!engine || !referenceScene || !sceneEntry || referenceSwitch.current) return;
+    referenceSwitch.current = true;
+    const camera = engine.camera.get();
+    const viewState = engine.getState();
+    showLoading(enabled ? 'Loading V038 reference…' : 'Restoring V0375 gate…');
+    try {
+      if (enabled) {
+        gateSnapshot.current = engine.getState();
+        const skin = skinEnabled ? (referenceScene.skins.find((s) => s.name === skinName) ?? referenceScene.skins[0]) : undefined;
+        const input = await referenceScene.buildScene({ skin: skin?.id ?? null });
+        if (input.skin && skinBeside) input.skin = besideSkin(input.skin);
+        input.startPaused = true;
+        await engine.loadScene(withPlugins(input));
+        referenceActive.current = true;
+        setReferenceEnabled(true);
+        referenceElapsed.current = 0;
+        setReferencePlaying(true);
+      } else {
+        referenceActive.current = false;
+        setReferenceEnabled(false);
+        await loadScene(sceneEntry);
+      }
+      engine.camera.set(camera);
+      engine.camera.setTracking(viewState.camera.tracking);
+      engine.graphics.set(viewState.graphics);
+    } catch (error) {
+      console.error('Reference mode switch failed:', error);
+      referenceActive.current = false;
+      setReferenceEnabled(false);
+      await loadScene(sceneEntry);
+    } finally {
+      referenceSwitch.current = false;
+      hideLoading();
+    }
+  }, [referenceScene, sceneEntry, skinEnabled, skinName, skinBeside, showLoading, hideLoading, withPlugins, loadScene]);
+
+  useEffect(() => {
+    if (!referenceEnabled || !referenceName) return;
+    let cancelled = false;
+    let animation = 0;
+    let start = 0;
+    type Frame = { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> };
+    fetch(`${base}reference/${encodeURIComponent(referenceName)}.json`).then((response) => {
+      if (!response.ok) throw new Error(`Reference motion: ${response.status}`);
+      return response.json() as Promise<{ fps: number; keyframes: Frame[] }>;
+    }).then((clip) => {
+      if (cancelled || !clip.keyframes.length || !(clip.fps > 0)) return;
+      const draw = (time: number) => {
+        if (cancelled || !referenceActive.current) return;
+        if (!start) start = time - referenceElapsed.current;
+        if (referencePlaying) referenceElapsed.current = time - start;
+        const frame = Math.floor(referenceElapsed.current * clip.fps / 1000);
+        if (referencePlaying && frame >= clip.keyframes.length) {
+          const index = referenceNames.indexOf(referenceName);
+          const next = referenceNames[(index + 1) % referenceNames.length];
+          referenceElapsed.current = 0;
+          if (next && next !== referenceName) {
+            setReferenceName(next);
+            return;
+          }
+          start = time;
+        }
+        engineRef.current?.setKinematicPose(clip.keyframes[Math.min(frame, clip.keyframes.length - 1)]);
+        if (referencePlaying) animation = requestAnimationFrame(draw);
+      };
+      animation = requestAnimationFrame(draw);
+    }).catch((error) => console.error('Reference motion failed:', error));
+    return () => { cancelled = true; cancelAnimationFrame(animation); };
+  }, [base, referenceEnabled, referenceName, referenceNames, referencePlaying]);
+
   const handleSceneChange = useCallback(async (value: string | null) => {
     const scene = project?.scenes.find((s) => s.name === value);
     if (scene) await loadScene(scene);
@@ -367,7 +458,8 @@ function AppContent() {
 
   const handleSkinChange = useCallback((value: string | null, beside = viewRef.current.beside) => {
     const engine = engineRef.current;
-    const skin = value === null ? null : sceneEntry?.skins.find((s) => s.name === value) ?? null;
+    const activeScene = referenceEnabled ? referenceScene : sceneEntry;
+    const skin = value === null ? null : activeScene?.skins.find((s) => s.name === value) ?? null;
     setSkinName(value);
     setSkinEnabled(value !== null);
     if (value !== null) lastSkinRef.current = value;
@@ -387,7 +479,7 @@ function AppContent() {
         hideLoading();
       }
     });
-  }, [sceneEntry, showLoading, hideLoading]);
+  }, [sceneEntry, referenceScene, referenceEnabled, showLoading, hideLoading]);
 
   const setSkinView = useCallback((enabled: boolean, beside: boolean, through: boolean) => {
     const previous = viewRef.current;
@@ -479,13 +571,18 @@ function AppContent() {
         )}
         {catalog && sceneEntry && (
           <ControlPanel
+            reference={referenceScene && sceneEntry.name === 'Gated posture transition' ? {
+              enabled: referenceEnabled, names: referenceNames, selected: referenceName,
+              playing: referencePlaying, onEnable: (enabled) => { void switchReference(enabled); },
+              onSelect: (name) => { referenceElapsed.current = 0; setReferenceName(name); }, onPlaying: setReferencePlaying,
+            } : undefined}
             visible={panelVisible}
             onVisibleChange={handlePanelVisibleChange}
             projects={options(catalog.projects)}
             projectValue={project?.name ?? null}
             projectLabel={project?.name ?? ''}
             onProjectChange={handleProjectChange}
-            scenes={options(project?.scenes ?? [])}
+            scenes={options((project?.scenes ?? []).filter((s) => s.name !== 'V038 Reference'))}
             sceneValue={sceneName}
             onSceneChange={handleSceneChange}
             splats={options(sceneEntry.splats)}
@@ -518,9 +615,9 @@ function AppContent() {
             onSkinBesideChange={(enabled) => {
               setSkinView(true, enabled, false);
             }}
-            commandsEnabled={!!policyName}
-            commands={engineState?.commands ? [...engineState.commands] : []}
-            commandValues={engineState?.commandValues ?? {}}
+            commandsEnabled={!!policyName && !referenceEnabled}
+            commands={(referenceEnabled ? gateSnapshot.current?.commands : engineState?.commands) ? [...(referenceEnabled ? gateSnapshot.current!.commands : engineState!.commands)] : []}
+            commandValues={(referenceEnabled ? gateSnapshot.current?.commandValues : engineState?.commandValues) ?? {}}
             onCommandChange={(id, value) => engineRef.current?.commands.set(id, value)}
             onCommandTrigger={(id) => engineRef.current?.commands.trigger(id)}
             events={engineState?.events ? [...engineState.events] : []}

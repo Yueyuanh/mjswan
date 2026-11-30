@@ -92,6 +92,7 @@ export interface PolicyInput {
 
 export interface SceneInput {
   model: Bytes;
+  startPaused?: boolean;
   /**
    * `mjz` (the default) for the zipped MJCF of `add_scene(spec=...)`, `mjb` for the
    * compiled model of `add_scene(model=...)`. An `mjb` loads only in the MuJoCo version
@@ -502,6 +503,9 @@ export interface MjswanEngine {
   setMotion(name: string | null): Promise<boolean>;     // live; returns whether accepted
   /** Live-update the current splat's placement (dev calibration; no reload). */
   calibrateSplat(transform: SplatTransform): void;
+
+  /** Write a named kinematic pose while the engine is paused. Quaternion is xyzw. */
+  setKinematicPose(pose: { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> }): void;
 
   // playback
   play(): void;

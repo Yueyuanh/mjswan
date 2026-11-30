@@ -11,9 +11,11 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+import mujoco
 import onnx
 from mjlab.scene import Scene
 from mjlab.sim2sim.controllers import build_controller_specs, env_cfg_for
+from mjlab.sim2sim.env_cfg import make_sim2sim_env_cfg
 
 import mjswan
 from pikachu.browser import terms  # noqa: F401
@@ -75,6 +77,28 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
     humans = [p for p in skins if p.suffix.lower() == ".vrm"]
     animals = [p for p in skins if p.suffix.lower() == ".glb"]
     add_gate(project, humans, animals)
+    from mjlab.tasks.velocity.config.pikachu_v038.robot import biped_robot_cfg
+
+    reference_cfg = make_sim2sim_env_cfg(version="v0375")
+    reference_robot = biped_robot_cfg()
+    reference_xml = HERE.parents[1] / (
+        "mjlab_pikachu/src/mjlab/asset_zoo/robots/pikachu/xmls/"
+        "pikachu_v038/mjcf/pikachu_v038_train.xml"
+    )
+    if not reference_xml.is_file():
+        raise FileNotFoundError(f"V038 model not found: {reference_xml}")
+    reference_robot.spec_fn = lambda: mujoco.MjSpec.from_file(str(reference_xml))
+    reference_cfg.scene.entities["robot"] = reference_robot
+    reference = project.add_scene_mjlab(
+        "Mjlab-Tracking-Flat-Pikachu-V037-Down",
+        name="V038 Reference",
+        env_cfg=reference_cfg,
+        events={},
+    )
+    if humans:
+        add_avatar_skins(reference, humans)
+    if animals:
+        add_animal_skins(reference, animals)
     for name, label in (("biped", "Biped walking"), ("crawl", "Quadruped crawling")):
         cfg = env_cfg_for(name, version="v0375")
         cfg.events = {}
@@ -112,6 +136,18 @@ def build(output_dir: Path = DIST, skins: Sequence[Path] = ()):
             add_animal_skins(scene, animals)
     app = builder.build(output_dir=output_dir)
     output = Path(output_dir)
+    motion_source = (
+        HERE.parents[1]
+        / "mjlab_pikachu/src/mjlab/mocap/configs/v038/pikachu_v038_motions/motions"
+    )
+    motion_files = sorted(motion_source.glob("*.json"))
+    if not motion_files:
+        raise FileNotFoundError(f"V038 reference motions not found: {motion_source}")
+    motion_dest = output / "reference"
+    motion_dest.mkdir(exist_ok=True)
+    for path in motion_files:
+        shutil.copy2(path, motion_dest / path.name)
+    (motion_dest / "index.json").write_text(json.dumps([p.stem for p in motion_files]))
     plugin = output / "assets" / "plugins.js"
     digest = hashlib.sha256(plugin.read_bytes()).hexdigest()[:16]
     versioned = plugin.with_name(f"plugins-{digest}.js")

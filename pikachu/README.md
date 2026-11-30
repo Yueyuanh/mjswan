@@ -99,6 +99,15 @@ The restriction follows a reported limb interference issue at higher crawl speed
 it is not evidence that interference is eliminated within the restricted range.
 The transition takes about four seconds of simulation time.
 
+The **Reference** section below Posture loads V038 and plays the mocap library from
+`../mjlab_pikachu/src/mjlab/mocap/configs/v038/pikachu_v038_motions/motions/`.
+Clips play in library order and loop back to the first after the last; the selector
+chooses where to start. It preserves the gate scene background and skin mapping. In this mode the physics
+step and policy inference are stopped; disabling it reloads the V0375 gate. The
+reference model uses the V038 training MJCF, and the motions are visual references,
+not evidence of physical feasibility. The workspace must contain `mjlab_pikachu/`
+when building the app.
+
 To serve to other devices on a trusted local network, run:
 
 ```sh

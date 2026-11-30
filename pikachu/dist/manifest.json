@@ -24989,6 +24989,123 @@
           ]
         },
         {
+          "id": "v038_reference",
+          "name": "V038 Reference",
+          "scene": "scene.mjz",
+          "camera": {
+            "lookat": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "distance": 2.8,
+            "elevation": -5.0,
+            "azimuth": 120.0,
+            "origin_type": "ASSET_BODY",
+            "height": 240,
+            "width": 320,
+            "fovy": 55.0,
+            "entity_name": "robot",
+            "body_name": "base_link"
+          },
+          "graphics": {
+            "color_management": "classic",
+            "tone_mapping": "pbr_neutral",
+            "exposure": 0.0,
+            "output_color_space": "srgb",
+            "base_color_type": "srgb",
+            "enable_shadows": true,
+            "enable_reflections": true,
+            "enable_haze": true
+          },
+          "skins": [
+            {
+              "id": "pikachu_v1",
+              "name": "Pikachu V1",
+              "format": "vrm",
+              "path": "assets/pikachu_v1.vrm",
+              "bones": {
+                "hips": "base_link",
+                "spine": "base_link",
+                "chest": "base_link",
+                "neck": "base_link",
+                "head": "head_yaw_link",
+                "leftUpperArm": "left_arm_yaw_link",
+                "leftLowerArm": "left_elbow_link",
+                "leftHand": "left_elbow_link",
+                "leftUpperLeg": "left_hip_yaw_link",
+                "leftLowerLeg": "left_knee_link",
+                "leftFoot": "left_ankle_link",
+                "rightUpperArm": "right_arm_yaw_link",
+                "rightLowerArm": "right_elbow_link",
+                "rightHand": "right_elbow_link",
+                "rightUpperLeg": "right_hip_yaw_link",
+                "rightLowerLeg": "right_knee_link",
+                "rightFoot": "right_ankle_link"
+              },
+              "extra_bones": [
+                {
+                  "node": 50,
+                  "body": "tail_yaw_link"
+                }
+              ],
+              "limbs": [
+                [
+                  "leftUpperLeg",
+                  "leftLowerLeg",
+                  "leftFoot"
+                ],
+                [
+                  "leftUpperArm",
+                  "leftLowerArm",
+                  "leftHand"
+                ],
+                [
+                  "rightUpperLeg",
+                  "rightLowerLeg",
+                  "rightFoot"
+                ],
+                [
+                  "rightUpperArm",
+                  "rightLowerArm",
+                  "rightHand"
+                ]
+              ],
+              "rest_offsets": {
+                "spine": [
+                  -0.13052619222005157,
+                  0.0,
+                  0.0,
+                  0.9914448613738104
+                ]
+              },
+              "root_height": 0.240232,
+              "hips_offset": [
+                0.0163,
+                0.0,
+                0.0
+              ],
+              "retarget": "rotation"
+            }
+          ],
+          "credits": [
+            {
+              "component": "skin-pikachu_v1",
+              "skin": "pikachu_v1",
+              "vrm": {
+                "name": "1",
+                "authors": [
+                  "1"
+                ],
+                "license": "Other",
+                "other_license_url": "https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=allow&sexual_expression=allow&version=1&violent_expression=allow"
+              }
+            }
+          ],
+          "mdps": [],
+          "policies": []
+        },
+        {
           "id": "biped_walking",
           "name": "Biped walking",
           "scene": "scene.mjz",
@@ -25897,8 +26014,7 @@
                 0.0
               ]
             }
-          ],
-          "skins": []
+          ]
         }
       ]
     }

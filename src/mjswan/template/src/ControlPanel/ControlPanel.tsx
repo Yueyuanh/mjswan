@@ -63,6 +63,8 @@ export interface SelectOption {
 }
 
 interface ControlPanelProps {
+  reference?: { enabled: boolean; names: string[]; selected: string | null; playing: boolean;
+    onEnable: (enabled: boolean) => void; onSelect: (name: string | null) => void; onPlaying: (playing: boolean) => void };
   visible: boolean;
   onVisibleChange: (visible: boolean) => void;
   projects: SelectOption[];
@@ -308,6 +310,7 @@ function GatePostureButton({ command, value, onChange, disabled }: {
 
 function ControlPanel(props: ControlPanelProps) {
   const {
+    reference,
     visible,
     onVisibleChange,
     projects,
@@ -662,6 +665,7 @@ function ControlPanel(props: ControlPanelProps) {
             <LabeledInput id="scene-select" label="Scene">
               <Select
                 id="scene-select"
+                disabled={reference?.enabled}
                 placeholder="Select scene"
                 data={scenes}
                 value={sceneValue}
@@ -721,6 +725,7 @@ function ControlPanel(props: ControlPanelProps) {
             <LabeledInput id="policy-select" label="Policy">
               <Select
                 id="policy-select"
+                disabled={reference?.enabled}
                 placeholder="Select policy"
                 data={policies}
                 value={policyValue}
@@ -854,6 +859,22 @@ function ControlPanel(props: ControlPanelProps) {
                   </CommandSection>
                 );
               })}
+            </CommandSection>
+          )}
+
+          {reference && (
+            <CommandSection label="Reference" expandByDefault={true}>
+              <Stack gap="xs" px="xs" pb="xs">
+                <Checkbox label="Enable Reference" size="xs" checked={reference.enabled}
+                  onChange={(event) => reference.onEnable(event.currentTarget.checked)} />
+                {reference.enabled && <>
+                  <Select label="Motion" data={reference.names} value={reference.selected} size="xs"
+                    onChange={reference.onSelect} searchable allowDeselect={false} />
+                  <Button size="xs" variant="light" fullWidth onClick={() => reference.onPlaying(!reference.playing)}>
+                    {reference.playing ? 'Pause' : 'Play'}
+                  </Button>
+                </>}
+              </Stack>
             </CommandSection>
           )}
 
