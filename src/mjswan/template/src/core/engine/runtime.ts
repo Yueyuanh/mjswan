@@ -497,7 +497,7 @@ export class mjswanRuntime {
   };
   private readonly skinSpringsSwitch: ViewerSwitch = {
     label: 'Skin springs',
-    enabled: true,
+    enabled: false,
     apply: (enabled) => this.skin?.setSpringsEnabled(enabled),
   };
   private readonly robotThrough = new SeeThrough();

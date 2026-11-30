@@ -38,7 +38,7 @@ Adjust the V1 settings in `pikachu/browser/avatar_skin_v1.py`:
 
 The cached file adds spring chains rooted at `Ear1_L` and `Ear1_R`, with zero gravity.
 In the web viewer, **Scene > Debug Viz > Skin skeleton** draws the avatar's bones.
-**Skin springs**, on by default, controls the ear sway; off restores the authored
+**Skin springs**, off by default, controls the ear sway; off restores the authored
 ear pose. Both switches persist across scene changes. Rebuild after changing the
 Python settings.
 
