@@ -16,4 +16,11 @@ Every workflow installs Python dependencies from `uv.lock` alone (`uv sync --loc
 
 ## Deployment
 
+Pikachu ONNX promotion requires passing local native sim2sim validation of the exact
+exported policy with the intended robot and control configuration before it enters
+the browser app or published site. Record the checksum, validation command/configuration
+and result with the promotion; changes to the ONNX, robot or control configuration require
+validation again. Export success, numerical checks and browser reference playback
+alone are insufficient. See [the promotion rule](../pikachu/README.md#onnx-promotion).
+
 The demo app is built by `examples/demo/main.py` and deployed to GitHub Pages by `deploy.yml` on every push to `main` that touches relevant paths. It installs only the `demo` extra and needs no credentials: models, checkpoints and skins come from the public Hub repository `ttktjmt/mjswan` (the comment beside `HF_REPO` in `main.py` lists how to mirror a task's W&B checkpoints there), and WBC-Mjlab's policy and clips from its deploy repository on GitHub at a pinned commit. The `MJSWAN_BASE_PATH` and `MJSWAN_NO_LAUNCH` env vars, which `main.py` reads, control the build. Cloudflare Pages builds a preview of the same demo for every pull request. The GentleHumanoid and MuscleMimic demos are deployed to Cloudflare Pages too, from sources in mjswan_playground. `mjswan publish` is the alternative to hosting a `dist/` at all ([cloud.md](cloud.md)).

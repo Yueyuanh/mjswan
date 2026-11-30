@@ -20,6 +20,15 @@ evaluation is claimed.
 - `tests/test_gate_graph.py`: compares the combined ONNX against four separate actors.
 - `doc/`: pre-existing design materials, preserved separately.
 
+## ONNX promotion
+
+A new or updated ONNX policy must pass local native sim2sim validation before it is
+promoted to this browser app or published website. Validate the exact exported file
+with the intended robot and control configuration, and record its checksum, validation
+command/configuration and result with the promotion. A changed ONNX, robot or control
+configuration requires validation again. Export success, numerical parity tests and
+reference motion playback alone do not satisfy this requirement.
+
 ## Start
 
 From `mjswan/`, after the model sync in [Setup](#setup):
