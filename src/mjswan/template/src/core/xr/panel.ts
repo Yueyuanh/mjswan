@@ -2,6 +2,8 @@
 export interface XrPanelButton {
   id: string;
   label: string;
+  /** Require a continuous hold before sending the press callback. */
+  holdSeconds?: number;
 }
 
 export interface XrPanelPage {

@@ -124,3 +124,81 @@ does not turn the pilot into a newly qualified locomotion policy.
 Vision Pro input follows [WebKit's natural-input guidance](https://webkit.org/blog/15162/introducing-natural-input-for-webxr-in-apple-vision-pro/):
 selection events belong to the session, and transient selection rays are separate
 from persistent hand poses. No continuous eye-tracking API is used.
+
+## Local wrist stability and Reference memory follow-up
+
+This follow-up starts from source `8ee5e1861eaa7c95be405ef6850a5f084c20629b`
+and includes the reviewed sidebar improvements. Its SPA build is promoted to
+`gh/pikachu_site` after the exact-commit deployment gate.
+
+Tracking dropout previously called the same reset as closing the menu, changing a
+36 cm open disk into a 9 cm launcher on reacquisition. Dropout now hides the panel,
+releases held input and preserves its page, open state and guide. Wrist poses are
+filtered, and the target stays fixed relative to the observer rig during operation.
+Direct touch needs an approach from the front. `Hold Exit` requires a continuous
+one-second hold, cancelled by release, target loss or tracking loss.
+
+Run the desktop preview from `src/mjswan/template`:
+
+```sh
+PATH="$PWD/.nodeenv/bin:$PATH" npm run dev -- --port 5178 --strictPort
+```
+
+Open `http://localhost:5178/harness-wrist.html`. Mouse input uses the production
+panel and SPA page definitions. It supports direct-touch and transient-selection
+input, wrist noise, eye distance and tracking dropout. It does not reproduce real
+eye tracking, visionOS system gestures or headset comfort. The full local Pikachu
+site is staged separately at `http://localhost:8098/`.
+
+Reference switching also exposed an existing renderer resource leak: the runtime
+removed the old scene root without disposing its geometries, materials, textures
+and light shadows. There is no scene cache to free them later. Scene switches,
+hand-model rebuilds and shutdown now release scene-owned resources, including the
+original skybox while passthrough hides it. Other UI objects stay alive.
+
+The memory probe loads the shipped V038 model, policy and skin, with hand tracking
+enabled, alternating the gated and Reference scenes for six loads in Chromium.
+It pauses physics to isolate scene allocation. No physical XR session is created.
+
+| Metric | Before cleanup | After cleanup |
+| --- | --- | --- |
+| Rendered geometry resources across six loads | 40, 67, 94, 121, 148, 175 | 34 throughout |
+| Texture resources | 14, 16, 18, 20, 22, 24 | 12 throughout |
+| MuJoCo WASM buffer | 511 MiB initially, 729 MiB after first Reference load | Same, then stable |
+| Browser errors | None | None |
+
+WASM buffer capacity is not total browser process memory. GPU allocations, policy
+inference, JavaScript and browser overhead are separate. Chromium measurements do
+not establish Safari's device-specific memory budget or resolve every Safari OOM.
+The earlier 2 GB message was a generic allocation-failure message, not a measurement.
+The message now distinguishes this build's 2 GB ceiling from earlier device allocation
+failure and retains the original error as its cause.
+
+The wrist and guide canvas pixel buffers total 7.52 MiB before GPU copies and
+mipmaps (1024 x 1024 x 4 plus 1280 x 720 x 4 bytes). They use generated canvas art,
+not downloaded bitmap assets. The release worktree's content is approximately
+94 MiB, including both robot versions and their Reference libraries. All 52 model,
+policy, skin, manifest and plugin files checked against the release remain identical.
+
+Validation for this local follow-up:
+
+- SPA build, TypeScript and ESLint pass.
+- Unit tests: 1,182 pass and one existing skip across 93 files.
+- Browser XR lifecycle, existing wrist gestures and seven stability/hold-preview
+  tests: 18 pass. Both mouse touch and transient input verify real one-second holds.
+- Full-site version/skin switching, keyboard crawl controls, posture transitions
+  and automatic hand/tutorial behavior pass.
+- Full-site Reference pause/play, clip selection, auto-advance and gate restoration pass.
+- The repeatable allocation regression passes:
+
+```sh
+PIKACHU_SITE_DIR=pikachu/.cache/sidebar_ui/site \
+  src/mjswan/template/.nodeenv/bin/node pikachu/tests/test_browser_reference_memory.mjs
+```
+
+The report is `pikachu/.cache/reference-memory-report.json`. Original before/after
+measurements and preview screenshots are retained locally in `pikachu/.cache/wrist_ui/`.
+This refresh does not export or promote policies. Publication retains the previous
+release's hashed scripts for already-open tabs and preserves all hosting settings,
+models, policies, skins and runtime plugins. The static commit records its source
+commit, and the pre-push gate validates that exact static commit before upload.

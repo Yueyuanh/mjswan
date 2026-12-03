@@ -1,6 +1,7 @@
 import type { MjswanEngine, XrMove, XrPanelConfig } from '../engine';
 import { crawlLimits } from './crawlLimits';
 import { XR_GUIDE } from './xrGuide';
+import { XR_TELEOP_PAGES } from './xrPages';
 
 const AXES = ['twist:lin_vel_x', 'twist:lin_vel_y', 'twist:ang_vel_z'] as const;
 const ROBOT: Record<string, readonly [number, number]> = {
@@ -35,29 +36,11 @@ export function installXrTeleop(
   window.addEventListener('pikachu-gate-progress', progress);
   window.addEventListener('pikachu-gate-reset', reset);
 
-  const buttons = (prefix: string) => [
-    { id: `${prefix}forward`, label: 'Forward' },
-    { id: `${prefix}turnRight`, label: 'Turn R' },
-    { id: `${prefix}right`, label: 'Right' },
-    prefix ? { id: 'near', label: 'Near robot' } : { id: 'crawl', label: 'Crawl' },
-    { id: `${prefix}back`, label: 'Back' },
-    prefix ? { id: 'reset', label: 'Reset' } : { id: 'biped', label: 'Biped' },
-    { id: `${prefix}left`, label: 'Left' },
-    { id: `${prefix}turnLeft`, label: 'Turn L' },
-  ];
   const panel: XrPanelConfig = {
     recenterOnEntry: true,
     openOnEntry: true,
     guide: XR_GUIDE,
-    pages: [
-      { label: 'Robot', buttons: buttons('') },
-      { label: 'View', buttons: buttons('view:') },
-      { label: 'Actions', buttons: [
-        { id: 'near', label: 'Near robot' }, { id: 'skin', label: 'Skin view' },
-        { id: 'reset', label: 'Reset' }, { id: 'view:down', label: 'Lower view' },
-        { id: 'exit', label: 'Exit VR' }, { id: 'view:up', label: 'Raise view' }, null, null,
-      ] },
-    ],
+    pages: XR_TELEOP_PAGES,
     onAction: (id, pressed) => {
       if (!pressed) { if (id === held) stop(); return; }
       stop();

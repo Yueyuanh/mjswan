@@ -274,6 +274,7 @@ export class SceneGraphics {
     for (const twin of this.twins.values()) twin.dispose();
     this.twins.clear();
     this.linearSky?.dispose();
+    this.sky?.dispose();
   }
 
   private twin<T extends THREE.Texture>(texture: T): T {

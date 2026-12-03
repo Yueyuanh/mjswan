@@ -26,6 +26,15 @@ export class WristPanel {
   private poking = false;
   private near = false;
   private ready = false;
+  private touchArmed = false;
+  private lastTime = 0;
+  private pendingAction: string | null = null;
+  private holdStarted = 0;
+  private holdDuration = 0;
+  private holdProgress = 0;
+  private readonly target = new THREE.Object3D();
+  private readonly previousRigInverse = new THREE.Matrix4();
+  private readonly rigRotation = new THREE.Quaternion();
   private readonly head = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly point = new THREE.Vector3();
@@ -64,7 +73,12 @@ export class WristPanel {
     scene.add(this.root);
     for (const hand of hands) {
       const connected = (event: { data: XRInputSource }) => this.sources.set(hand, event.data);
-      const disconnected = () => { this.sources.delete(hand); this.hide(); };
+      const disconnected = () => {
+        const side = this.sources.get(hand)?.handedness;
+        this.sources.delete(hand);
+        if (side === 'left') this.suspend();
+        else { this.release(); this.near = this.poking = this.touchArmed = false; }
+      };
       hand.addEventListener('connected', connected);
       hand.addEventListener('disconnected', disconnected);
       this.listeners.push(() => {
@@ -111,23 +125,45 @@ export class WristPanel {
     }
   }
 
-  update(frame?: XRFrame): void {
+  update(frame?: XRFrame, now = performance.now()): void {
     const left = this.hand('left');
     const wrist = left?.joints['wrist'];
     if (!this.config || !this.session || this.session.visibilityState !== 'visible' || left?.visible === false || !wrist?.visible) {
-      this.hide();
+      this.suspend();
       return;
     }
-    wrist.getWorldPosition(this.root.position);
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    if (this.ready) {
+      this.matrix.multiplyMatrices(this.rig.matrixWorld, this.previousRigInverse);
+      this.root.position.applyMatrix4(this.matrix);
+      this.root.quaternion.premultiply(this.rigRotation.setFromRotationMatrix(this.matrix));
+    }
+    this.previousRigInverse.copy(this.rig.matrixWorld).invert();
+    wrist.getWorldPosition(this.target.position);
+    this.target.position.y += 0.07;
     if (this.initialOpenPending) {
       this.initialOpenPending = false;
       this.open = true;
       this.guide.visible = Boolean(this.config.guide?.length);
       this.paint();
     }
-    this.root.position.y += 0.07;
     this.camera.getWorldPosition(this.head);
-    this.root.lookAt(this.head);
+    this.target.lookAt(this.head);
+    // Keep the target still under the finger. A deliberate wrist move releases it.
+    const movedAway = this.root.position.distanceTo(this.target.position) > 0.2;
+    if (this.ready && movedAway) {
+      this.release();
+      this.near = this.poking = this.touchArmed = false;
+    }
+    if (!this.ready) {
+      this.root.position.copy(this.target.position);
+      this.root.quaternion.copy(this.target.quaternion);
+    } else if (!this.near && !this.poking && !this.source) {
+      const blend = 1 - Math.exp(-dt / 0.08);
+      this.root.position.lerp(this.target.position, blend);
+      this.root.quaternion.slerp(this.target.quaternion, blend);
+    }
     this.mesh.scale.setScalar(this.open ? RADIUS : LAUNCH_RADIUS);
     this.root.updateMatrixWorld(true);
     this.root.visible = true;
@@ -137,6 +173,7 @@ export class WristPanel {
       // A disappearing transient source must release a held drive button.
       const hit = frame ? this.rayHit(frame, this.source) : null;
       if (hit !== this.selected) this.release();
+      else this.advanceHold(now);
       return;
     }
     const right = this.hand('right');
@@ -144,6 +181,7 @@ export class WristPanel {
     if (right?.visible === false || !tip?.visible) {
       this.near = false;
       this.poking = false;
+      this.touchArmed = false;
       this.release();
       return;
     }
@@ -152,15 +190,20 @@ export class WristPanel {
     this.root.worldToLocal(this.local);
     const hit = this.hit();
     this.near = hit !== null && Math.abs(this.local.z) < 0.055;
-    const touching = hit !== null && Math.abs(this.local.z) < 0.018;
-    if (!this.poking && touching && (this.open || this.lookingAtWrist())) {
+    if (this.local.z >= 0.04) this.touchArmed = true;
+    else if (this.local.z < -0.018) this.touchArmed = false;
+    const touching = hit !== null && this.local.z >= -0.008 && this.local.z < 0.018;
+    if (!this.poking && this.touchArmed && touching && (this.open || this.lookingAtWrist())) {
       this.poking = true;
+      this.touchArmed = false;
       this.press(hit);
     } else if (this.poking && (!this.near || hit !== this.selected)) {
       this.release();
       // A new press needs a withdrawal, so closing does not reopen underneath a finger.
       if (!this.near) this.poking = false;
     }
+    if (this.poking && touching && hit === this.selected) this.advanceHold(now);
+    else if (this.pendingAction) this.release();
   }
 
   private hand(side: XRHandedness): THREE.XRHandSpace | undefined {
@@ -214,6 +257,8 @@ export class WristPanel {
     if (hit === null) return;
     this.release();
     this.source = event.inputSource;
+    this.poking = true;
+    this.touchArmed = false;
     this.press(hit);
   };
 
@@ -225,7 +270,7 @@ export class WristPanel {
     if (this.source && [...event.removed].includes(this.source)) this.release();
   };
 
-  private onVisibility = (): void => { if (this.session?.visibilityState !== 'visible') this.hide(); };
+  private onVisibility = (): void => { if (this.session?.visibilityState !== 'visible') this.suspend(); };
   private onEnd = (): void => this.attach(null);
 
   private press(hit: PanelHit): void {
@@ -242,11 +287,17 @@ export class WristPanel {
       this.page = (this.page + 1) % this.config!.pages.length;
       this.config?.onAction('stop', true);
     } else {
-      const action = hit === 'stop' ? 'stop' : typeof hit === 'number'
-        ? this.config?.pages[this.page]?.buttons[hit]?.id : null;
+      const button = typeof hit === 'number' ? this.config?.pages[this.page]?.buttons[hit] : null;
+      const action = hit === 'stop' ? 'stop' : button?.id;
       if (action) {
-        this.action = action;
-        this.config?.onAction(action, true);
+        if (button?.holdSeconds && button.holdSeconds > 0) {
+          this.pendingAction = action;
+          this.holdStarted = performance.now();
+          this.holdDuration = button.holdSeconds * 1000;
+        } else {
+          this.action = action;
+          this.config?.onAction(action, true);
+        }
       }
     }
     this.paint();
@@ -254,19 +305,39 @@ export class WristPanel {
 
   private release(): void {
     const action = this.action;
-    const changed = action !== null || this.selected !== null;
+    const changed = action !== null || this.selected !== null || this.pendingAction !== null;
     this.action = null;
+    this.pendingAction = null;
+    this.holdProgress = 0;
     this.source = null;
     this.selected = null;
     if (action) this.config?.onAction(action, false);
     if (changed) this.paint();
   }
 
-  private hide(): void {
+  private advanceHold(now: number): void {
+    if (!this.pendingAction) return;
+    const progress = Math.min(1, Math.max(0, (now - this.holdStarted) / this.holdDuration));
+    if (progress < 1 && progress - this.holdProgress < 0.04) return;
+    this.holdProgress = progress;
+    if (progress === 1) {
+      this.action = this.pendingAction;
+      this.pendingAction = null;
+      this.config?.onAction(this.action, true);
+    }
+    this.paint();
+  }
+
+  private suspend(): void {
     this.release();
     this.root.visible = false;
+    this.ready = this.poking = this.near = this.touchArmed = false;
+  }
+
+  private hide(): void {
+    this.suspend();
     this.guide.visible = false;
-    this.ready = this.open = this.poking = this.near = false;
+    this.open = false;
   }
 
   private paint(): void {
@@ -298,6 +369,12 @@ export class WristPanel {
         ctx.closePath();
         ctx.fillStyle = button?.id === this.action ? 'rgba(73, 171, 255, 0.62)' : 'rgba(236, 246, 255, 0.13)'; ctx.fill();
         ctx.strokeStyle = 'rgba(241, 248, 255, 0.18)'; ctx.lineWidth = 2; ctx.stroke();
+        if (this.selected === i && this.holdProgress > 0) {
+          ctx.strokeStyle = '#b5e2ff'; ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.arc(0, 0, 485, angle - Math.PI / 8, angle - Math.PI / 8 + Math.PI / 4 * this.holdProgress);
+          ctx.stroke();
+        }
         ctx.fillStyle = button ? '#ffffff' : '#72818d';
         ctx.font = '500 43px system-ui, sans-serif';
         ctx.fillText(button?.label ?? '', Math.cos(angle) * 403, Math.sin(angle) * 403, 250);

@@ -10,12 +10,12 @@ interface LabeledInputProps {
 /** GUI input with a label horizontally placed to the left of it. */
 export function LabeledInput({ id, label, children }: LabeledInputProps) {
   return (
-    <Box pb="0.5em" px="xs">
-      <Flex align="center">
+    <Box className="glass-input-row" pb="0.5em" px="xs">
+      <Flex align="center" style={{ minWidth: 0 }}>
         <Box
           pr="xs"
           style={{
-            width: "5.975em",
+            width: "6.5rem",
             flexShrink: 0,
             position: "relative",
           }}
@@ -24,9 +24,8 @@ export function LabeledInput({ id, label, children }: LabeledInputProps) {
             c="dimmed"
             style={{
               fontSize: "0.875em",
-              fontWeight: 450,
+              fontWeight: 500,
               lineHeight: "1.375em",
-              letterSpacing: "-0.75px",
               width: "100%",
               boxSizing: "content-box",
               overflowWrap: "anywhere",
@@ -35,7 +34,7 @@ export function LabeledInput({ id, label, children }: LabeledInputProps) {
             <label htmlFor={id}>{label}</label>
           </Text>
         </Box>
-        <Box style={{ flexGrow: 1 }}>{children}</Box>
+        <Box style={{ flex: '1 1 0', minWidth: 0 }}>{children}</Box>
       </Flex>
     </Box>
   );

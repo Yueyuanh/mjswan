@@ -556,7 +556,7 @@ function ControlPanel(props: ControlPanelProps) {
       </Stack>
     </Modal>
     <FloatingPanel
-      width="20em"
+      width="24rem"
       visible={visible}
       onVisibleChange={onVisibleChange}
       hiddenButtonTooltip="Show controls (C or Z)"

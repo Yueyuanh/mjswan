@@ -22,7 +22,6 @@ function isMouseEvent(event: TouchEvent | MouseEvent): event is MouseEvent {
 const FloatingPanelContext = React.createContext<null | {
   wrapperRef: React.RefObject<HTMLDivElement>;
   expanded: boolean;
-  width: string;
   maxHeight: number;
   toggleExpanded: () => void;
   dragHandler: (
@@ -95,12 +94,12 @@ export default function FloatingPanel({
 
     newX = Math.min(
       newX,
-      parent.clientWidth - panel.clientWidth - panelBoundaryPad,
+      parent.clientWidth - panel.offsetWidth - panelBoundaryPad,
     );
     newX = Math.max(newX, panelBoundaryPad);
     newY = Math.min(
       newY,
-      parent.clientHeight - panel.clientHeight - panelBoundaryPad,
+      parent.clientHeight - panel.offsetHeight - panelBoundaryPad,
     );
     newY = Math.max(newY, panelBoundaryPad);
 
@@ -108,8 +107,8 @@ export default function FloatingPanel({
     panel.style.left = `${newX.toString()}px`;
 
     return [
-      computePanelOffset(newX, panel.clientWidth, parent.clientWidth),
-      computePanelOffset(newY, panel.clientHeight, parent.clientHeight),
+      computePanelOffset(newX, panel.offsetWidth, parent.clientWidth),
+      computePanelOffset(newY, panel.offsetHeight, parent.clientHeight),
     ];
   }
 
@@ -125,17 +124,18 @@ export default function FloatingPanel({
       if (unfixedOffset.current.x === undefined)
         unfixedOffset.current.x = computePanelOffset(
           panel.offsetLeft,
-          panel.clientWidth,
+          panel.offsetWidth,
           parent.clientWidth,
         );
       if (unfixedOffset.current.y === undefined)
         unfixedOffset.current.y = computePanelOffset(
           panel.offsetTop,
-          panel.clientHeight,
+          panel.offsetHeight,
           parent.clientHeight,
         );
 
-      const newMaxHeight = parent.clientHeight - panelBoundaryPad * 2;
+      const headerHeight = panel.querySelector<HTMLElement>('.glass-panel-header')?.offsetHeight ?? 0;
+      const newMaxHeight = Math.max(0, parent.clientHeight - panelBoundaryPad * 2 - headerHeight - 2);
       if (maxHeight !== newMaxHeight) setMaxHeight(newMaxHeight);
 
       let newX = unfixedOffset.current.x;
@@ -254,7 +254,6 @@ export default function FloatingPanel({
       value={{
         wrapperRef: panelWrapperRef,
         expanded: expanded,
-        width: width,
         maxHeight: maxHeight,
         toggleExpanded: toggleExpanded,
         dragHandler: dragHandler,
@@ -268,14 +267,12 @@ export default function FloatingPanel({
         style={{
           boxSizing: 'border-box',
           width: width,
+          maxWidth: 'calc(100% - 30px)',
           zIndex: 10,
           position: 'absolute',
           top: '1em',
           right: '1em',
           margin: 0,
-          '& .expandIcon': {
-            transform: 'rotate(0)',
-          },
           overflow: 'hidden',
         }}
         ref={panelWrapperRef}
@@ -297,6 +294,7 @@ FloatingPanel.Handle = function FloatingPanelHandle({
   return (
     <>
       <Box
+        className="glass-panel-header"
         style={{
           borderRadius: '0.2em 0.2em 0 0',
           lineHeight: '1.5em',
@@ -339,12 +337,8 @@ FloatingPanel.Contents = function FloatingPanelContents({
   return (
     <Collapse in={context.expanded}>
       <Divider mx="xs" />
-      <ScrollArea.Autosize mah={context.maxHeight}>
-        <Box
-          /* Prevent internals from getting too wide. Needs to match the
-           * width of the wrapper element above. */
-          style={{ width: context.width }}
-        >
+      <ScrollArea.Autosize style={{ maxHeight: context.maxHeight }} scrollbars="y" offsetScrollbars="y">
+        <Box className="glass-panel-content" style={{ width: '100%', minWidth: 0 }}>
           {children}
         </Box>
       </ScrollArea.Autosize>

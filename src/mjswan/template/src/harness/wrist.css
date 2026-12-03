@@ -1,0 +1,27 @@
+:root { color-scheme: dark; font: 15px/1.65 system-ui, sans-serif; color: #eff5ff; background: #101724; }
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(ellipse at 15% 0, #293e54, transparent 65%), #101724; }
+#app { max-width: 1600px; margin: auto; padding: 28px; }
+.lab-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.lab-header h1 { font-size: 27px; font-weight: 600; letter-spacing: -.7px; margin: 0; }
+.lab-header p { color: #a9bacd; margin: 4px 0 0; }
+.lab-tag { border: 1px solid #a6e7cd50; background: #7bcfaf15; color: #bbf4dd; border-radius: 30px; padding: 6px 15px; white-space: nowrap; }
+.lab-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 22px; }
+.lab-stage, .lab-controls { border: 1px solid #d6edff29; border-radius: 26px; background: #bddeff0b; box-shadow: 0 20px 70px #0003; overflow: hidden; }
+.lab-stage { position: relative; height: min(77vh, 860px); min-height: 530px; }
+.lab-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.lab-caption { position: absolute; left: 22px; top: 18px; pointer-events: none; color: #c4d4e5; font-size: 13px; }
+.lab-status { position: absolute; left: 22px; bottom: 20px; right: 22px; padding: 10px 16px; border: 1px solid #def2ff25; border-radius: 16px; background: #152235bd; backdrop-filter: blur(20px); pointer-events: none; }
+.lab-controls { padding: 22px; }
+.lab-controls h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
+.lab-controls label { display: block; margin: 17px 0; color: #d0dceb; }
+.lab-controls label:has(input[type=checkbox]) { display: flex; gap: 10px; align-items: center; }
+.lab-controls input[type=range], .lab-controls select { width: 100%; accent-color: #a5d8ff; }
+select, button { font: inherit; color: #edf6ff; background: #c5dfff12; border: 1px solid #d6edff30; border-radius: 12px; padding: 9px 12px; }
+select { background: #253549; }
+button { cursor: pointer; width: 100%; margin: 5px 0; transition: background .15s; }
+button:hover { background: #c5dfff26; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #a5d8ff; outline-offset: 3px; }
+.lab-controls small { display: block; color: #a9bacd; line-height: 1.8; margin-top: 18px; }
+.lab-log { font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; min-height: 100px; max-height: 155px; overflow: auto; color: #bbd5ea; margin-top: 17px; border-top: 1px solid #d6edff20; padding-top: 14px; }
+@media (max-width: 800px) { #app { padding: 15px; } .lab-layout { grid-template-columns: 1fr; } .lab-stage { height: 65vh; min-height: 440px; } .lab-tag { display: none; } .lab-header h1 { font-size: 22px; } }

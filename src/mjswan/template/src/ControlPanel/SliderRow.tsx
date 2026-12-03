@@ -35,7 +35,7 @@ export function SliderRow({
 }) {
   return (
     <LabeledInput id={id} label={label}>
-      <Flex justify="space-between">
+      <Flex align="center" gap="xs" style={{ minWidth: 0 }}>
         <Slider
           id={id}
           value={value}
@@ -48,7 +48,7 @@ export function SliderRow({
             { value: min, label: formatBound(min) },
             { value: max, label: formatBound(max) },
           ]}
-          style={{ flexGrow: 1 }}
+          style={{ flex: '1 1 0', minWidth: 0 }}
         />
         <NumberInput
           value={value}
@@ -64,7 +64,7 @@ export function SliderRow({
           clampBehavior="strict"
           decimalScale={3}
           disabled={disabled}
-          style={{ width: '3rem', marginLeft: 'var(--mantine-spacing-xs)' }}
+          style={{ flex: '0 0 3.25rem', width: '3.25rem' }}
         />
       </Flex>
     </LabeledInput>

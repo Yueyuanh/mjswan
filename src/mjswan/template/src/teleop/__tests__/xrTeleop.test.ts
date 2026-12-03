@@ -99,3 +99,8 @@ it('offers the keyboard skin cycle on Actions, including while reference playbac
     initial,
   ]);
 });
+
+it('requires a one-second hold for the immersive exit button', () => {
+  const exit = panel.pages.flatMap((page) => page.buttons).find((button) => button?.id === 'exit');
+  expect(exit?.holdSeconds).toBe(1);
+});

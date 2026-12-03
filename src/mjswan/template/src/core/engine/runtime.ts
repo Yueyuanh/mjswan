@@ -44,6 +44,7 @@ import {
   injectPointerGrabXml,
 } from '../interaction/grabInject';
 import { moveXrObserver, recenterXrObserver, updateXrLocomotion } from '../xr/locomotion';
+import { disposeSceneRoot } from '../scene/dispose';
 import { WristPanel } from '../xr/wristPanel';
 import type { XrMove, XrPanelConfig } from '../xr/panel';
 import { updateRigGrounding } from '../xr/grounding';
@@ -311,15 +312,18 @@ function isMotionCommandTerm(term: unknown): term is MotionCommandTerm {
   );
 }
 
-/** Thrown when a scene exceeds the browser's 2 GB WebAssembly memory limit. */
+/** Allocation can fail below the build's maximum on a memory-constrained device. */
 export class WasmMemoryLimitError extends Error {
-  constructor() {
+  readonly cause: unknown;
+
+  constructor(cause?: unknown) {
     super(
-      "This scene cannot be loaded because it exceeds the browser's " +
-        'WebAssembly 2 GB memory limit. ' +
-        'Try closing other browser tabs or reloading the page to free memory.'
+      'Not enough memory to load this simulation. ' +
+        'This build supports up to 2 GB of WebAssembly memory, but allocation may fail earlier on this device. ' +
+        'Try reloading the page to free memory.'
     );
     this.name = 'WasmMemoryLimitError';
+    this.cause = cause;
   }
 }
 
@@ -855,12 +859,7 @@ export class mjswanRuntime {
     }
 
     this.loadingScene = (async () => {
-      const existingRoot = this.scene.getObjectByName('MuJoCo Root');
-      if (existingRoot) {
-        this.scene.remove(existingRoot);
-      }
-      this.sceneGraphics?.dispose();
-      this.sceneGraphics = null;
+      this.releaseSceneGraphics();
 
       const parent = { scene: this.scene };
 
@@ -963,7 +962,7 @@ export class mjswanRuntime {
     } catch (error) {
       this.loadingScene = null;
       if (isWasmOom(error)) {
-        throw new WasmMemoryLimitError();
+        throw new WasmMemoryLimitError(error);
       }
       throw error;
     }
@@ -1537,7 +1536,7 @@ export class mjswanRuntime {
     this.eventManager = null;
     this.onnxModule = null;
     this.modelFieldDefaults = null;
-    // The meshes go with the model: their own materials back, as the scene cache keeps them.
+    // Restore original materials before releasing the old scene.
     this.robotThrough.restore();
     this.releaseModel();
     this.bodies = null;
@@ -1554,7 +1553,7 @@ export class mjswanRuntime {
       // Free any half-built model, so the next entry finds none and retries.
       this.releaseModel();
       await kept.module?.dispose();
-      throw isWasmOom(error) ? new WasmMemoryLimitError() : error;
+      throw isWasmOom(error) ? new WasmMemoryLimitError(error) : error;
     }
     if (this.mjModel) this.modelFieldDefaults = new ModelFieldDefaults(this.mjModel);
     // New body groups, all drawn; the skin's body ids hold, as the hands are appended.
@@ -2949,9 +2948,7 @@ export class mjswanRuntime {
 
     this.releaseModel();
 
-    // NOTE: Do NOT dispose Three.js resources here as they may be cached The cache manager
-    // will handle their disposal when evicting Just clear references
-    // this.disposeThreeJSResources();
+    this.releaseSceneGraphics();
 
     window.removeEventListener('resize', this.onWindowResize);
     this.resizeObserver?.disconnect();
@@ -2981,58 +2978,14 @@ export class mjswanRuntime {
     this.commandManager.dispose();
   }
 
-  private disposeThreeJSResources(): void {
-    if (!this.scene) {
-      return;
-    }
-
-    this.scene.traverse((object) => {
-      if ('geometry' in object && object.geometry) {
-        (object.geometry as THREE.BufferGeometry).dispose();
-      }
-      if ('material' in object && object.material) {
-        if (Array.isArray(object.material)) {
-          object.material.forEach((material) => this.disposeMaterial(material));
-        } else {
-          this.disposeMaterial(object.material as THREE.Material);
-        }
-      }
-    });
-
-    while (this.scene.children.length > 0) {
-      this.scene.remove(this.scene.children[0]);
-    }
-  }
-
-  private disposeMaterial(material: THREE.Material): void {
-    const anyMaterial = material as THREE.MeshStandardMaterial & {
-      map?: THREE.Texture;
-      aoMap?: THREE.Texture;
-      emissiveMap?: THREE.Texture;
-      metalnessMap?: THREE.Texture;
-      normalMap?: THREE.Texture;
-      roughnessMap?: THREE.Texture;
-    };
-
-    if (anyMaterial.map) {
-      anyMaterial.map.dispose();
-    }
-    if (anyMaterial.aoMap) {
-      anyMaterial.aoMap.dispose();
-    }
-    if (anyMaterial.emissiveMap) {
-      anyMaterial.emissiveMap.dispose();
-    }
-    if (anyMaterial.metalnessMap) {
-      anyMaterial.metalnessMap.dispose();
-    }
-    if (anyMaterial.normalMap) {
-      anyMaterial.normalMap.dispose();
-    }
-    if (anyMaterial.roughnessMap) {
-      anyMaterial.roughnessMap.dispose();
-    }
-    material.dispose();
+  private releaseSceneGraphics(): void {
+    this.robotThrough.restore();
+    this.sceneGraphics?.dispose();
+    this.sceneGraphics = null;
+    const root = this.scene.getObjectByName('MuJoCo Root');
+    if (root) disposeSceneRoot(root);
+    this.scene.background = null;
+    this.renderer.renderLists.dispose();
   }
 
   private getSize(): { width: number; height: number } {

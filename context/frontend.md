@@ -73,9 +73,22 @@ The panel's **Debug Viz** section is mjlab's folder (`core/debugViz/`): **Enable
 
 Its `SceneGraphics`, one per model, holds what MuJoCo's classic renderer adds: `mirror.ts` (the reflection, drawn into a texture before the frame and added in the surface's material), `haze.ts`, and the infinite planes of `plane.ts`, wider than the far plane, textured by `GL_OBJECT_PLANE` and moved under the viewer a texture period at a time. Under classic a cube or skybox texture is drawn as stored, as MuJoCo uploads it; under Filament an sRGB sky is decoded on the CPU (`linearCube`), since three tone maps no background it decodes in hardware.
 
+Each loaded scene owns its root geometry, materials, textures and light shadows.
+`releaseSceneGraphics` disposes them on every model rebuild, scene switch and final
+shutdown; removing the root alone leaves renderer allocations alive. Shared resources
+inside one root are disposed once, and the skybox belongs to `SceneGraphics`, including
+while passthrough hides it. There is no scene cache. Allocation errors retain their
+cause and describe this WASM build's 2 GB ceiling without claiming measured usage.
+
 `asSensor` draws a camera sensor's pass as mujoco_warp reads the model: `rgba` as written, sRGB textures raw (a second upload), no reflection or haze, shadows by `use_shadows`, and the whole model, what the viewer hides included (`SeeThrough.asOwn` puts the robot back). `lights.ts` gives shadow maps MuJoCo's frustum, and `scene.ts` gives the model back the `stat.extent` the viewer's parked bodies stretch. The panel's **Graphics** section (`ControlPanel/GraphicsSection.tsx`) drives `engine.graphics` and copies the change as a `set_viewer` call; a host's override lasts until the next `loadScene`.
 
 ## Interaction, pick and preview
+
+The SPA sidebar uses in-flow section buttons and fluid input rows. Its scroll area
+only scrolls vertically, with content width inherited from the panel; fixed-width
+children would overflow the glass border and add a horizontal scrollbar. The 24 rem
+panel is clamped to viewport margins. Scroll height is measured after the header and
+applied in CSS pixels so Mantine's root-font scaling does not shrink it a second time.
 
 ### Immersive wrist controls
 
@@ -87,6 +100,23 @@ Vision Pro transient pointers can follow the persistent hands in `inputSources`;
 their target ray selects the wrist launcher without accessing continuous eye gaze.
 Loss of tracking, input removal, session blur/end, closing and page changes release
 held controls. The right physics hand parks while it operates the panel.
+
+Tracking loss hides the panel and releases input without forgetting its open page or
+guide. Reacquisition initializes the pose from the new wrist, so it never shrinks to
+the launcher on a tracking dropout. An 80 ms pose filter reduces wrist noise; near a
+touch or during selection the pose stays fixed relative to the observer rig. A wrist
+move beyond 20 cm releases the selection. Virtual locomotion moves the fixed panel
+with the rig. Physical size stays constant, so changing eye distance still changes
+perspective. Direct touch must approach from at least 4 cm in front of the panel;
+appearing inside it or crossing from behind cannot press. `holdSeconds` delays a
+button's callback and draws progress; release, target loss or tracking loss cancels
+the hold. The SPA's `Hold Exit` requires one second.
+
+`harness-wrist.html` is a development-only desktop preview of the same `WristPanel`
+and SPA page definitions, with synthetic tracking loss, wrist noise, distance and
+mouse-driven direct touch or transient selection. It does not simulate the headset
+OS, eye tracking or robot physics and is excluded from the SPA build. Browser E2E
+checks use it to exercise the actual input and pose state machine.
 
 The SPA owns robot command names in `teleop/xrTeleop.ts`, using the keyboard's speed
 fraction, ramp and crawl limits. Reference playback rejects physical robot commands.
