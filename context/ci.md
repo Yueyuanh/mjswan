@@ -16,8 +16,9 @@ Every workflow installs Python dependencies from `uv.lock` alone (`uv sync --loc
 
 ## Deployment
 
-`pikachu_site` carries the Pikachu source and ignores `pikachu/dist/`. Version changes
-merge into that branch; `pikachu.browser.main` builds both supported robot profiles
+`pikachu_site` is the primary development branch for the Pikachu source and ignores
+`pikachu/dist/`. Reviewed changes are squash-merged into `main`; the development
+branch remains available for ongoing work. `pikachu.browser.main` builds both supported robot profiles
 locally. `pikachu.browser.build_release` prepares a separate local `gh/pikachu_site`
 worktree from a complete build, retaining hosting configuration and refusing a dirty
 checkout. It never commits, pushes or changes hosting settings. The static branch

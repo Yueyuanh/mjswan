@@ -1,6 +1,7 @@
 # Pikachu browser site
 
-`pikachu_site` holds the build code. `gh/pikachu_site` holds the static files at its
+`pikachu_site` is the primary development branch. Reviewed changes are
+squash-merged into `main`. `gh/pikachu_site` holds the static files at its
 root for GitHub Pages and Cloudflare. Existing publication branches remain unchanged.
 Preparing a release is local; pushing or changing hosting settings is a separate,
 explicit publication step.
