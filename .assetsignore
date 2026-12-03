@@ -1,5 +1,14 @@
 wrangler.jsonc
 .assetsignore
+.git
+**/.git
+.gitignore
+.gitattributes
+.github
+.nojekyll
+.wrangler
+**/.wrangler
+.DS_Store
 
 # 依赖与缓存不参与资产上传
 node_modules
