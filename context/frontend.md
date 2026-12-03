@@ -102,6 +102,114 @@ children would overflow the glass border and add a horizontal scrollbar. The 24 
 panel is clamped to viewport margins. Scroll height is measured after the header and
 applied in CSS pixels so Mantine's root-font scaling does not shrink it a second time.
 
+### Frosted glass UI style
+
+The UI uses Apple-inspired frosted glass: floating translucent surfaces, a cool
+neutral palette, fine bright edges, restrained blue accents and soft depth.
+`src/index.css` owns the surface treatments; `AppTheme.ts` owns component defaults
+and typography. `core/xr/wristPanel.ts` paints the related immersive appearance.
+These files are the implementation reference when reusing the style elsewhere.
+
+| Element | Current values |
+| --- | --- |
+| Light panel | `linear-gradient(145deg, rgba(250,252,255,.88), rgba(237,244,253,.76))` |
+| Dark panel | `linear-gradient(140deg, rgba(42,49,63,.82), rgba(27,33,46,.72))` |
+| Panel blur | `blur(30px) saturate(160%)` |
+| Tutorial blur | `blur(36px) saturate(150%)` |
+| Light panel edge | `1px solid rgba(255,255,255,.62)` |
+| Dark panel edge | `1px solid rgba(255,255,255,.20)` |
+| Light panel shadow | `0 20px 60px rgba(22,35,60,.18)` plus a white inset top edge |
+| Outer / section / input / button radius | `22px` / `14px` / `9px` / `12px` |
+| Tutorial radius | `28px` |
+| Light section / input fill | White at `.24` / `.56` alpha |
+| Dark section / input fill | White at `.035` / `.065` alpha |
+| Muted text, light / dark | `#58697d` / `#b4c0d2` |
+| Accent | Mantine blue; `#3189ee` for visible keyboard focus |
+| Button transition | Background and shadow, `150ms ease` |
+
+**Composition and text.** Keep the content or 3D scene dominant, with controls in
+one floating sidebar. Its width is `24rem`, clamped to viewport margins. Keep the
+header outside the vertical scroller and use fluid rows with `min-width: 0`.
+Use lightly tinted inset sections, minimal dividers and no nested drop shadows.
+Section margins are `8px 10px`; section toggles use `10px 12px` padding. Prefer
+system typography: `-apple-system`, `BlinkMacSystemFont`, `SF Pro Text`, `PingFang SC`,
+`Microsoft YaHei`, Inter, sans-serif. Section labels are about `.8rem` at weight
+600; tutorial titles are `27px`, weight 650, line-height 1.3. Compact controls use
+short labels; Chinese instructions use full sentences and comfortable line spacing.
+
+**State and interaction.** Use blue for the primary action, a subtle light fill on
+hover, and a visible focus outline for keyboard operation. Communicate progress
+with a fill and text, and preserve cancellation feedback until another request or
+reset. Use warm warning colors for Stop and cancellation messages. Keep saturated
+colors limited to meaningful actions and state. The existing reduced-transparency
+mode replaces translucent surfaces with solid `#f0f4fa` or dark `#242c3b`.
+
+**Immersive variant.** The wrist menu is a fixed-size disc with radius `.18m`,
+eight outer sectors, a central close cross, page selection and Stop. Keep its
+button labels in English and tutorial text in Chinese. It uses a blue-gray
+translucent gradient, white text and edges, blue pressed sectors, a pink close
+cross and an amber Stop label. The disc is a CanvasTexture on three.js geometry;
+its painted highlights and transparency create the glass appearance. DOM backdrop
+blur applies to the webpage surfaces. Preserve the physical size, tracking filter,
+input release rules and deliberate one-second Exit hold when reusing the XR menu.
+
+The following independent CSS reproduces the main light surface in another app.
+Use semantic button and input elements inside it; preserve the host app's text and
+focus colors. The class names are illustrative and do not require Mantine.
+
+```css
+:root {
+  --glass-surface: linear-gradient(145deg, rgba(250,252,255,.88), rgba(237,244,253,.76));
+  --glass-edge: rgba(255,255,255,.62);
+  --glass-section: rgba(255,255,255,.24);
+  --glass-input: rgba(255,255,255,.56);
+  --glass-muted: #58697d;
+}
+
+.glass-surface {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: 0 20px 60px rgba(22,35,60,.18), inset 0 1px 0 rgba(255,255,255,.9);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", Inter, sans-serif;
+}
+
+.glass-section {
+  min-width: 0;
+  margin: 8px 10px;
+  border: 1px solid rgba(90,115,145,.12);
+  border-radius: 14px;
+  background: var(--glass-section);
+}
+
+.glass-input {
+  min-width: 0;
+  border: 1px solid rgba(100,125,160,.2);
+  border-radius: 9px;
+  background: var(--glass-input);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-surface {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #f0f4fa;
+  }
+}
+```
+
+**Reusable design brief.** Build a calm Apple-inspired frosted glass interface with
+cool off-white translucent panels, 30px backdrop blur, fine white borders, soft
+shadows and 22px outer corners. Group controls into quieter 14px inset sections.
+Use system fonts, dark readable text, restrained blue accents, clear focus states
+and brief progress feedback. Keep the main content visible and scroll controls
+vertically. Adapt the palette for dark mode. For XR, use a stable left-wrist radial
+menu with English labels, a center close cross, visible Stop and Chinese onboarding.
+
 ### Immersive wrist controls
 
 `engine.xr.setPanel` installs host-owned radial pages and press/release callbacks.

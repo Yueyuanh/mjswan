@@ -6,6 +6,29 @@ root for GitHub Pages and Cloudflare. Existing publication branches remain uncha
 Preparing a release is local; pushing or changing hosting settings is a separate,
 explicit publication step.
 
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `browser/` | Site construction, browser controls, skins and release tooling |
+| `gate/` | Policy composition and recorded validation summaries |
+| `models/` | Tracked provenance manifests and ignored local ONNX files |
+| `tests/` | Focused browser and deployment checks |
+| `vrm/` | Character assets and Blender tooling |
+| `doc/` | Build and deployment incident evidence |
+| `dist/` | Ignored local static build; release files belong to `gh/pikachu_site` |
+| `.cache/` | Ignored previews, diagnostics, size inventories and release worktree |
+
+`vrm/blender/VMC_Link_Reforged/` is an independent local Git checkout. It remains
+in place and is ignored by this repository; manage its changes inside that checkout.
+
+The reusable UI specification, design values and framework-independent CSS example
+are in [Frosted glass UI style](../context/frontend.md#frosted-glass-ui-style).
+Its implementation lives in `src/mjswan/template/src/index.css`, `AppTheme.ts`,
+and `core/xr/wristPanel.ts`, relative to the repository root.
+
+## Quick start
+
 From the `mjswan` repository directory, build and open the browser app:
 
 ```sh

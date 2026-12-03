@@ -90,3 +90,6 @@ src/mjswan/template/public/_headers
 
 # The source branch builds locally; gh/pikachu_site holds the published files.
 /pikachu/dist/
+
+# Independently versioned local Blender add-on checkout.
+/pikachu/vrm/blender/VMC_Link_Reforged/
