@@ -36,3 +36,12 @@ Development context is kept in two levels: [CONTEXT.md](CONTEXT.md), the codebas
 Use `uv` instead of bare `python`/`pip`. Prefer the [Makefile](Makefile) targets.
 
 Tests are configured with `slow` opt-out: `make test` runs everything, but pre-commit runs `pytest -m "not slow"` for speed.
+
+## Pikachu ONNX promotion
+
+Before promoting a new or updated ONNX policy to the Pikachu browser app or published
+site, validate that exact exported ONNX in local native sim2sim with its intended
+robot and control configuration. Record its checksum, validation command/configuration
+and result with the promotion. Without passing local sim2sim evidence, do not promote
+it. Successful export, numerical checks and browser reference playback do not replace
+this prerequisite. See [pikachu/README.md](pikachu/README.md#onnx-promotion).

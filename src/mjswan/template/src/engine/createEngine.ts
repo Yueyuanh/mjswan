@@ -336,6 +336,7 @@ class Engine implements MjswanEngine {
       // Resolved before taking a turn: a slow fetch must not hold up the others.
       const scene: ResolvedScene = {
         model: await resolveBytes(input.model),
+        startPaused: input.startPaused,
         modelFormat: input.modelFormat,
         policy: input.policy ? await resolvePolicy(input.policy) : null,
         splat: input.splat ? await resolveSplat(input.splat) : null,
@@ -413,6 +414,10 @@ class Engine implements MjswanEngine {
 
   setMotion(name: string | null): Promise<boolean> {
     return this.exclusive(() => this.runtime.setSelectedMotion(name), false);
+  }
+
+  setKinematicPose(pose: { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> }): void {
+    this.runtime.setKinematicPose(pose);
   }
 
   calibrateSplat(transform: SplatTransform): void {

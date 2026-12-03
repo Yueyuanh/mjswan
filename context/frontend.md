@@ -8,7 +8,9 @@
 - Runs the policy **and every traced MDP term body** via onnxruntime-web's CPU build (`onnxruntime-web/wasm`), all on wasm: the build with WebGPU kernels is a 26.5 MiB wasm, over the 25 MiB per file Cloudflare Pages serves, and for graphs this small WebGPU's upload and download round trip loses anyway. Every inference in the page goes through one queue (`core/onnx/runQueue.ts`): ORT-Web's wasm binding keeps a module-global active-run slot, so overlapping `run()` calls throw even across sessions.
 - Renders via three.js (reflections, shadows, Gaussian Splat background).
 - Supports WebXR (VR and passthrough AR) through `engine.xr`; the host draws the buttons. Tracked hands join the sim as bodies, compiled in at the next model build after the switch is turned on.
+- Keyboard teleop (`src/teleop/`) for a scene whose MDP has a `twist` command: W/S, A/D and Q/E ramp each axis to 75% of its own limit (0.8 s), writing through `engine.commands.set` so the panel's sliders follow; opposing keys cancel an axis. F toggles the pikachu gate's `posture:biped` while it is idle, Z hides the panel, R resets, and a top-left HUD lists the keys while the panel is shown (Z hides both).
 - Reads `manifest.json` to discover projects / scenes / MDPs / policies at runtime; `?project=` / `?scene=` / `?policy=` / `?skin=` take ids (`sanitizeName` = `name2id`, pinned by a shared case table: [document.md](document.md)).
+- The skin controls default to showing the skin 0.7 m along world Y beside the robot. X cycles through side by side, skin alone, Xray and robot alone; skin loads are serialized so rapid switches settle on the latest choice. This changes only rendering, not physics.
 - Shows the credits of the scene in view in the About dialog (the panel's logo, or `I`): `ControlPanel/CreditsPanel.tsx` lists the manifest's `credits` and `work`, then the engine's own license, fetching a `NOTICE` when the tab opens and a `LICENSE` when asked.
 
 ## Three layers
@@ -145,3 +147,46 @@ Rejected: relative imports into the template (they resolve only inside it and br
 - Custom TS is a **permanent, trusted-only** capability, kept because it lets mjswan follow new research before mjswan can trace it. Local `mjswan view` / `serve`, mjlab use and the in-repo app load and register it.
 - The manifest's top-level `uses_custom_js` lets a consumer enforce a no-author-code policy with one read. **mjswan Cloud rejects such builds** (`publish` refuses them locally first, [cloud.md](cloud.md)): it renders untrusted documents in one shared engine, where author code would run with the platform's origin authority.
 - Rejected: sandboxing author code on Cloud as CodePen does. The threat is client-side (XSS-class, in a viewer's browser, never server-side), and CodePen's answer brings a permanent isolation burden (a separate origin, iframe sandbox, strict CSP, resource limits, ongoing vigilance) for something incidental to rendering a trained simulation. Also rejected: a QuickJS-in-WASM interpreter, a heavier trusted surface and slower per step. If Cloud ever needs arbitrary terms without an mjswan change, the structural route is author code compiled to a WASM module instantiated with an empty import object (it cannot name an effect, so one that needs one fails to instantiate) under a fuel and memory budget; nothing like it is built.
+
+## Pikachu policy composition
+
+`pikachu/gate/` composes the biped, crawl, down-transition and up-transition actors
+into one ONNX policy. Each actor's normalized action becomes an absolute joint
+target before native `gated_action` blends the targets. The browser advances one
+robot simulation; `browser/gate_observation.ts` keeps the posture phase, reference
+anchors and previous target used to construct the actors' observations. During a
+transition, velocity commands and gait phase inputs are zeroed. The graph consumes
+148 shared-state values for V0375 or 154 for V038 Pilot, including its stand-hold
+channels. These custom bindings are delivered through the existing plugin system.
+
+## Kinematic reference poses
+
+`SceneInput.startPaused` loads a scene without starting the physics or policy loop.
+`engine.setKinematicPose` writes a complete named reference pose to a paused model,
+then forwards MuJoCo and refreshes the render snapshot. The root quaternion is xyzw.
+The Pikachu site uses one catalog project per robot profile (V038 Pilot and V0375),
+selected by Robot version at the top of the sidebar. Each project's Reference scene
+uses its own robot model and `reference/<project-id>/` JSON library. Leaving reference
+mode reloads that project's gate; changing version ends playback before loading the
+new robot. Camera and skin display choices carry across the reference toggle.
+
+V038 Pilot's browser binding mirrors native stand-hold anchor capture, timing and yaw
+coordinates. Its gate adds six hold channels to the shared physical state, uses the
+actual deterministic custom actor including residuals, follows each clip's duration,
+and resets the hold anchor after an upward transition. V0375 retains its existing
+observation layout and phase timing. Native qualification remains recorded separately
+from browser compatibility checks; known pilot failures are not relabeled as passed.
+V038 Pilot's composed gate uses native `sim2sim_gate.gating.gated_action` with
+`endpoint_mix=0.5`, equivalent to `--v038-pilot --endpoint-mix 0.5`. During a
+transition the endpoint weight is `0.5 * abs(2*p - 1)**2`; at rest the steady
+endpoint output is used directly. V0375 keeps `endpoint_mix=1.0`. Gate cache keys
+include the native gating implementation to invalidate exports when it changes.
+The panel and keyboard share `teleop/crawlLimits.ts`: V038 Pilot uses +/-0.5 on
+each crawl axis (m/s for translation, rad/s for yaw), including the standalone crawl
+scene and gate binding. This user-selected preview range exceeds the native validated
+ranges and needs new native validation before promotion. V0375 keeps +/-0.3.
+Reference-library requests ignore stale responses after a robot version switch.
+Pikachu builds use the sibling `mjlab_pikachu` checkout and its environment, with
+`PYTHONPATH=src:../mjlab_pikachu/src` selecting both local source trees. The older
+`../mjlab` checkout lacks V038 Pilot; pilot sync reports the loaded mjlab path and
+the correct launch command if that module is missing.

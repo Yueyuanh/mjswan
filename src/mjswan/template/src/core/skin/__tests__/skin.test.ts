@@ -247,6 +247,91 @@ async function gltfSkin(file: ReturnType<typeof gltfFile>, config: Partial<SkinC
 }
 
 describe('Skin', () => {
+  it('restores spring bones when disabled and resumes from the current pose', async () => {
+    const file = vrmFile('0', (json) => {
+      const bones = chain(json, 4, [0.04, 0.04, 0]);
+      json.extensions.VRM.secondaryAnimation = {
+        boneGroups: [{ bones: [bones[0]], stiffiness: 1, dragForce: 0.4, gravityPower: 0, colliderGroups: [] }],
+        colliderGroups: [],
+      };
+    });
+    const skin = await Skin.load(file, CONFIG);
+    skin.bind(mujoco, robot);
+    expect(skin.hasSprings).toBe(true);
+    const bone = skin.root.getObjectByName('c0')!;
+    const rest = bone.quaternion.clone();
+    const moving = (frame: number) => bodies(Math.sin(frame * 0.3) * 0.7, 0);
+    skin.update(moving(0), 0);
+    for (let frame = 1; frame <= 10; frame++) skin.update(moving(frame), frame * 16);
+    expect(bone.quaternion.angleTo(rest)).toBeGreaterThan(0.001);
+    skin.setSpringsEnabled(false);
+    for (let frame = 11; frame <= 20; frame++) {
+      skin.update(moving(frame), frame * 16);
+      expect(bone.quaternion.angleTo(rest)).toBeLessThan(1e-6);
+    }
+    skin.setSpringsEnabled(true);
+    skin.update(moving(21), 21 * 16);
+    expect(bone.quaternion.angleTo(rest)).toBeLessThan(1e-6);
+    for (let frame = 22; frame <= 30; frame++) skin.update(moving(frame), frame * 16);
+    expect(bone.quaternion.angleTo(rest)).toBeGreaterThan(0.001);
+    skin.dispose();
+  });
+
+  it('draws the posed skeleton at the skin placement and disposes its overlay', async () => {
+    const file = gltfFile({ units: 100 });
+    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(file.data, 20)).trim());
+    json.skins = [{ joints: Object.values(file.nodes) }];
+    file.data = glb(json);
+    const skin = await gltfSkin(file, { scale: 0.01, offset: [0, 0.7, 0] });
+    const scene = new THREE.Scene();
+    scene.add(skin.root, skin.skeleton);
+    const material = skin.skeleton.material as THREE.LineBasicMaterial;
+    expect(skin.skeleton.visible).toBe(false);
+    expect(material.depthTest).toBe(false);
+    expect(material.depthWrite).toBe(false);
+    skin.skeleton.visible = true;
+    skin.bind(mujoco, robot);
+    const vertices = skin.skeleton.geometry.getAttribute('position');
+    expect(vertices.count).toBeGreaterThan(0);
+    const previous = new Float32Array(vertices.array);
+    for (const shoulder of [0, 0.6]) {
+      skin.update(bodies(0.4, shoulder), shoulder * 1000);
+      scene.updateMatrixWorld(true);
+      let vertex = 0;
+      for (const bone of skin.skeleton.bones) {
+        if (!bone.parent || !(bone.parent as THREE.Bone).isBone) continue;
+        for (const endpoint of [bone, bone.parent]) {
+          const drawn = new THREE.Vector3().fromBufferAttribute(vertices, vertex++).applyMatrix4(skin.skeleton.matrixWorld);
+          expect(drawn.distanceTo(endpoint.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+        }
+      }
+    }
+    expect(Array.from(vertices.array)).not.toEqual(Array.from(previous));
+    const geometryDisposed = vi.spyOn(skin.skeleton.geometry, 'dispose');
+    const materialDisposed = vi.spyOn(material, 'dispose');
+    skin.dispose();
+    expect(skin.skeleton.parent).toBeNull();
+    expect(geometryDisposed).toHaveBeenCalledOnce();
+    expect(materialDisposed).toHaveBeenCalledOnce();
+  });
+
+  it.each(['0', '1'] as const)('drives an extra VRM %s bone while the humanoid still follows', async (version) => {
+    const tailIndex = SKELETON.length;
+    const file = vrmFile(version, (json) => {
+      json.nodes.push({ name: 'tail', translation: [0, 0, -0.2], children: [] });
+      json.nodes[0].children.push(tailIndex);
+    });
+    const skin = await Skin.load(file, { ...CONFIG, extra_bones: [{ node: tailIndex, body: 'l_hand' }] });
+    skin.bind(mujoco, robot);
+    skin.update(bodies(0, 0), 0);
+    const tail = skin.root.getObjectByName('tail')!;
+    const before = tail.getWorldQuaternion(new THREE.Quaternion());
+    skin.update(bodies(0, 0.4), 100);
+    const after = tail.getWorldQuaternion(new THREE.Quaternion());
+    expect(after.angleTo(before)).toBeCloseTo(0.4, 5);
+    const hand = skin.root.getObjectByName('leftHand')!;
+    expect(hand.getWorldQuaternion(new THREE.Quaternion()).angleTo(new THREE.Quaternion())).toBeGreaterThan(0.1);
+  });
   it.each(['0', '1'] as const)('loads VRM %s and hangs the arm as the robot does at rest', async (version) => {
     // Robot +x is three.js +x and its left is -z: shoulder (0.2 left, 1.3 up), the upper
     // arm 0.25 down, the forearm 0.25 forward.
@@ -893,6 +978,16 @@ describe('a skin modelled on the robot', () => {
     skinning.mockRestore();
     for (const name of ['torso', 'sleeve', 'elbow']) expectAt(drawn(skin, name), corners(name));
     expect(skin.root.position.length()).toBe(0);
+  });
+
+  it('offsets a modelled skin in world coordinates as its robot moves', async () => {
+    const pose = bodiesAt(0);
+    const original = await posed(pose);
+    const shifted = await posed(pose, { offset: [0, 0.7, 0], hide_robot: false });
+    for (const name of ['torso', 'sleeve', 'elbow']) {
+      expectAt(drawn(shifted, name), drawn(original, name).map((corner) => corner.add(new THREE.Vector3(0, 0, -0.7))));
+    }
+    expect(shifted.hiddenBodies).toEqual([]);
   });
 
   it('moves each mesh as the bodies it is bound to have moved since rest', async () => {

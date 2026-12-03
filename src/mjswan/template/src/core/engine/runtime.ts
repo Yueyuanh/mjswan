@@ -125,6 +125,8 @@ const DEFAULT_TERM_SEED = 0x5eed;
 
 /** The skin's Debug Viz switch, listed after mjlab's drawings and under "Enabled" alike. */
 const XRAY_SWITCH = 'xray';
+const SKIN_SKELETON_SWITCH = 'skin_skeleton';
+const SKIN_SPRINGS_SWITCH = 'skin_springs';
 
 /**
  * Loaded with the first splat, not every scene (Spark is half a megabyte). Set before any
@@ -267,6 +269,7 @@ export type ResolvedSkin = {
 /** A full scene ready to build: model bytes plus resolved policy/splat/config. */
 export type ResolvedScene = {
   model: ArrayBuffer;
+  startPaused?: boolean;
   /** `mjz` unless the build wrote the scene from `add_scene(model=...)`. */
   modelFormat?: ModelFormat;
   policy?: ResolvedPolicy | null;
@@ -485,6 +488,18 @@ export class mjswanRuntime {
     },
   };
   private xray = false;
+  private readonly skinSkeletonSwitch: ViewerSwitch = {
+    label: 'Skin skeleton',
+    enabled: false,
+    apply: (visible) => {
+      if (this.skin) this.skin.skeleton.visible = visible;
+    },
+  };
+  private readonly skinSpringsSwitch: ViewerSwitch = {
+    label: 'Skin springs',
+    enabled: false,
+    apply: (enabled) => this.skin?.setSpringsEnabled(enabled),
+  };
   private readonly robotThrough = new SeeThrough();
   private cameraState: ViewerState;
   /** mjviser's "Track camera": whether the view follows the tracked body. */
@@ -755,8 +770,8 @@ export class mjswanRuntime {
 
     this.applyViewerConfig(scene.viewer ?? null);
 
-    this.running = true;
-    void this.startLoop();
+    this.running = !scene.startPaused;
+    if (this.running) void this.startLoop();
   }
 
   /** Context every event term writes through; re-read per call (scene reloads). */
@@ -1030,9 +1045,12 @@ export class mjswanRuntime {
       skin.bind(this.mujoco, this.mjModel);
       skin.setGraphics(this.graphics);
       this.scene.add(skin.root);
+      this.scene.add(skin.skeleton);
       this.skin = skin;
       this.drawRobotUnderSkin();
       if (skin.hiddenBodies.length) this.debugVizSet.addSwitch(XRAY_SWITCH, this.xraySwitch);
+      this.debugVizSet.addSwitch(SKIN_SKELETON_SWITCH, this.skinSkeletonSwitch);
+      if (skin.hasSprings) this.debugVizSet.addSwitch(SKIN_SPRINGS_SWITCH, this.skinSpringsSwitch);
     } catch (error) {
       console.warn('[mjswanRuntime] skin not loaded; the scene runs without it:', error);
     }
@@ -1043,6 +1061,8 @@ export class mjswanRuntime {
     if (!skin) return;
     this.skin = null;
     this.debugVizSet.removeSwitch(XRAY_SWITCH);
+    this.debugVizSet.removeSwitch(SKIN_SKELETON_SWITCH);
+    this.debugVizSet.removeSwitch(SKIN_SPRINGS_SWITCH);
     this.robotThrough.restore();
     // The materials it kept missed any graphics change made meanwhile.
     this.sceneGraphics?.apply(this.graphics);
@@ -1259,6 +1279,25 @@ export class mjswanRuntime {
       frozenBy: this.frozenBy,
       activity: this.mdpActivity.list(),
     };
+  }
+
+  setKinematicPose(pose: { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> }): void {
+    if (this.running || !this.mjModel || !this.mjData) throw new Error('Kinematic pose requires a paused scene');
+    const model = this.mjModel;
+    const data = this.mjData;
+    const root = this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_JOINT.value, 'robot/floating_base');
+    if (root < 0 || pose.root_pos.length !== 3 || pose.root_quat.length !== 4) throw new Error('Invalid reference root');
+    const joints = Object.entries(pose.joint_pos).map(([name, value]) => {
+      const id = this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_JOINT.value, `robot/${name}`);
+      if (id < 0 || !Number.isFinite(value)) throw new Error(`Invalid reference joint: ${name}`);
+      return [model.jnt_qposadr[id], value] as const;
+    });
+    if (![...pose.root_pos, ...pose.root_quat].every(Number.isFinite)) throw new Error('Invalid reference pose');
+    const adr = model.jnt_qposadr[root];
+    data.qpos.set([...pose.root_pos, pose.root_quat[3], ...pose.root_quat.slice(0, 3)], adr);
+    for (const [index, value] of joints) data.qpos[index] = value;
+    this.mujoco.mj_forward(model, data);
+    this.updateCachedState();
   }
 
   /** Resume the physics loop (rendering runs continuously regardless). */

@@ -13,6 +13,7 @@ A skin is a `.vrm` or a `.glb`, both binary glTF, told apart by the VRM extensio
 ### The skeleton, named three ways
 
 - **A VRM** names its own humanoid. The config maps VRM bone names to robot bodies and may not set what the file brings (its humanoid, springs, units, materials, license).
+- VRM `extra_bones` maps named non-humanoid nodes to robot bodies without changing the humanoid mapping. Mapped nodes and their descendants are removed from the spring simulation, so one bone is not driven twice.
 - **A `.glb` given `humanoid`** names its nodes as VRM bones, by a table or a preset (`"mixamo"`). A four-legged animal maps its front legs as arms.
 - **A `.glb` without it** is keyed by node names, with `limbs` naming its arms and legs, for skeletons that are neither.
 
@@ -23,6 +24,10 @@ Every name is resolved to a node index at build time. The browser poses a VRM th
 - **`rest_pose`** names the robot's pose while the character holds its own rest pose: a keyframe, or hinge and slide joints. Each bone's rest offset is the turn that undoes its body's from the zero pose to that pose, relative to the root body. A VRM rests in a T-pose; a humanoid robot's arms hang, so its rest pose holds them out. Rejected: hand-written per-bone offsets in degrees, since `rest_pose` reproduces such tables within 0.05° and reads as the pose it is.
 - **`root_height`** (the root's height above the robot's soles at that pose) is measured; **`hips_offset`**, unless set, centres the character's limb roots over the robot's across the floor.
 - **`retarget`** defaults to `"hybrid"`: each bone turns as its body has, keeping the character's proportions, then each limb is bent (two-bone IK) so its hand or foot lands where the robot's is. `"rotation"` only turns; `"position"` fixes each bone to its body and warns when the limbs are more than 10% off the robot's (`STRETCH_TOLERANCE`).
+
+The local Pikachu V1 avatar keeps its manual angular corrections in `pikachu/browser/avatar_skin_v1.py`'s `REST_OFFSETS`, passed only to V1's `SkinConfig.rest_offsets`. Values are degrees about the avatar's x, y, z axes; x adjusts forward/backward tilt.
+V1's `TAIL_OFFSET` is in degrees about `Tail1`'s local x, y, z axes. `avatar_skin.py` applies it to the tail's rest rotation in the cached VRM copy, including at scale 1, so its extra-bone binding keeps the offset while following the robot. The authored VRM is unchanged.
+The same cached copy adds VRM 0.x spring chains rooted at `Ear1_L` and `Ear1_R`, with stiffness and drag in `avatar_skin_v1.py`. Zero gravity keeps the authored ear pose as the resting target; motion supplies the sway. The tail remains driven by the robot.
 
 ### Modelled skins
 
@@ -49,3 +54,7 @@ Stays outside the scene's model too, and is imported only when a scene has a ski
 - A modelled skin (`fit: 'modelled'`) skips all of that: `bind()` fixes each joint to its body at `body_rest⁻¹ · T(align) · bind`, the bind pose from the skin's inverse bind matrices (`SkinModel.binds`), and leaves undrawn a mesh moved by a joint on no body; a solid material is one `MeshPhysicalMaterial`, normals computed where the file has none, and its drawn meshes are merged into one (`mergeGeometries`).
 
 The runtime holds one skin at a time (`engine.setSkin` swaps it live, the model untouched), hides the model's tendons while one with `hide_tendons` is shown, and, while a skin hides the robot, lists one viewer switch under Debug Viz (`DebugViz.addSwitch`): `xray` (`?xray=1`), which draws the hidden robot see-through over the skin (`scene/seeThrough.ts`), to check the fit. The skin itself is not a debug drawing: Debug Viz's **Enabled** leaves it shown, and the Skin menu's None is how to see the robot without it.
+
+While a skin is loaded, Debug Viz also lists `Skin skeleton` (`skin_skeleton`), off by default. A three.js `SkeletonHelper` draws its bone hierarchy through the mesh, with depth testing disabled, beside the skin root in the scene to avoid applying its placement twice. The switch survives skin and scene changes, including reference mode, follows Debug Viz's master switch, and the helper is disposed with its skin.
+
+Skins with spring joints also list `Skin springs` (`skin_springs`), off by default and kept across skin and scene changes. Off, or with Debug Viz disabled, the posed spring joints reset to their authored rotations each frame instead of integrating, for both three-vrm and MuJoCo springs. Re-enabling starts from the current pose without stored velocity. This affects only the drawn skin, not the robot's physics.

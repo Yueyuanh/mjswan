@@ -154,12 +154,15 @@ function findBody(mjModel: MjModel, name: string): number {
 export class Skin {
   /** Added to the scene by the runtime; holds the model at `offset`, facing the robot's way. */
   readonly root = new THREE.Group();
+  /** Added beside `root` in the scene, since SkeletonHelper uses world transforms. */
+  readonly skeleton: THREE.SkeletonHelper;
   /** With `hide_robot`, every body of the robot the root bone follows, whose meshes go undrawn. */
   hiddenBodies: number[] = [];
   private rig: RetargetRig | null = null;
   private nodes: THREE.Object3D[] = [];
   private world: THREE.Quaternion[] = [];
   private local: THREE.Quaternion[] = [];
+  private extraBones: Array<{ node: THREE.Object3D; bodyId: number; restWorld: THREE.Quaternion; bodyRestInverse: THREE.Quaternion }> = [];
   /** The normalized bone that carries the position, and the body it follows. */
   private rootBone: THREE.Object3D | null = null;
   private rootBody = -1;
@@ -188,6 +191,7 @@ export class Skin {
   private graphics: GraphicsSettings = DEFAULT_GRAPHICS;
   private springs: SpringPhysics | null = null;
   private springsBuilt = false;
+  private springsEnabled = true;
   /** With `retarget: 'position'`, every mapped bone, ancestors first; else empty. */
   private attached: Attachment[] = [];
   /** With `retarget: 'hybrid'`, every limb whose three bones are mapped; else empty. */
@@ -216,6 +220,13 @@ export class Skin {
     this.paint = paintable(model.scene);
     this.setGraphics(this.graphics);
     this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.SkeletonHelper(model.scene);
+    this.skeleton.name = 'Skin skeleton';
+    this.skeleton.visible = false;
+    this.skeleton.frustumCulled = false;
+    this.skeleton.renderOrder = 1000;
+    this.skeleton.setColors(new THREE.Color(0xffcc00), new THREE.Color(0x00ffff));
+    this.skeleton.raycast = () => {};
   }
 
   /**
@@ -296,6 +307,21 @@ export class Skin {
     const offset = this.config.offset ?? [0, 0, 0];
     this.root.position.set(offset[0], offset[2], -offset[1]);
     this.root.quaternion.copy(this.rig.facing).multiply(frame);
+    this.root.updateMatrixWorld(true);
+    const depth = (node: THREE.Object3D) => {
+      let n = 0;
+      for (let parent = node.parent; parent; parent = parent.parent) n++;
+      return n;
+    };
+    this.extraBones = [...this.model.extraBones].sort((a, b) => depth(a.node) - depth(b.node)).flatMap(({ node, body }) => {
+      const bodyId = findBody(mjModel, body);
+      if (bodyId < 0) {
+        console.warn(`[Skin] extra bone -> ${body}: no such body`);
+        return [];
+      }
+      if (!this.poses.has(bodyId)) this.poses.set(bodyId, newPose());
+      return [{ node, bodyId, restWorld: node.getWorldQuaternion(new THREE.Quaternion()), bodyRestInverse: zeroPose[bodyId].clone().invert() }];
+    });
     const mode = this.config.retarget ?? 'hybrid';
     // Position drives the raw skeleton; hybrid bends the normalized one before it is copied,
     // and with no limbs to bend is rotation.
@@ -389,7 +415,8 @@ export class Skin {
    */
   private bindModelled(mujoco: MainModule, mjModel: MjModel): void {
     const skeleton = this.model.rig;
-    this.root.position.set(0, 0, 0);
+    const offset = this.config.offset ?? [0, 0, 0];
+    this.root.position.set(offset[0], offset[2], -offset[1]);
     this.root.quaternion.identity();
     this.root.updateMatrixWorld(true);
     this.rig = { bones: [], facing: new THREE.Quaternion(), frame: new THREE.Quaternion() };
@@ -578,11 +605,23 @@ export class Skin {
       dt === 0 || elapsed > STALL_SECONDS || this.rootTo.distanceTo(this.rootFrom) > TELEPORT_DISTANCE;
     if (restart) this.settle();
 
+    if (!this.springsEnabled) {
+      this.pose(rig, 1);
+      this.model.update(dt);
+      this.poseExtraBones();
+      this.root.updateMatrixWorld(true);
+      if (this.springs) this.springs.reset();
+      else this.model.springBoneManager?.reset();
+      this.settle();
+      return;
+    }
+
     if (this.springs) {
       // The anchors are interpolated between frames inside the spring model, so the
       // avatar is posed once.
       this.pose(rig, 1);
       this.model.update(dt);
+      this.poseExtraBones();
       this.root.updateMatrixWorld(true);
       if (restart) this.springs.reset();
       else this.springs.step(dt);
@@ -600,6 +639,7 @@ export class Skin {
         springs?.reset();
       }
       this.model.update(dt / steps);
+      this.poseExtraBones();
       springs?.update(dt / steps);
     }
     this.settle();
@@ -613,6 +653,15 @@ export class Skin {
     }
     this.rootFrom.copy(this.rootTo);
     this.groundFrom = this.groundTo;
+  }
+
+  private poseExtraBones(): void {
+    for (const { node, bodyId, restWorld, bodyRestInverse } of this.extraBones) {
+      node.parent!.updateWorldMatrix(true, false);
+      const parentInverse = node.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+      node.quaternion.copy(this.poses.get(bodyId)!.now).multiply(bodyRestInverse).multiply(restWorld).premultiply(parentInverse);
+      node.updateMatrixWorld(true);
+    }
   }
 
   /**
@@ -652,6 +701,17 @@ export class Skin {
   /** Spring joints MuJoCo simulates; zero when three-vrm runs them. */
   get simulatedSpringJoints(): number {
     return this.springs?.jointCount ?? 0;
+  }
+
+  get hasSprings(): boolean {
+    return (this.model.springBoneManager?.joints.size ?? 0) > 0;
+  }
+
+  setSpringsEnabled(enabled: boolean): void {
+    if (this.springsEnabled === enabled) return;
+    this.springsEnabled = enabled;
+    // Restart at the next rendered pose so re-enabling does not reuse stale velocity.
+    this.lastTime = null;
   }
 
   /** The bones at `alpha` of the way from the previous frame's pose to this one's. */
@@ -720,6 +780,8 @@ export class Skin {
   }
 
   dispose(): void {
+    this.skeleton.removeFromParent();
+    this.skeleton.dispose();
     this.springs?.dispose();
     this.springs = null;
     this.root.removeFromParent();

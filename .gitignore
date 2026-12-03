@@ -80,3 +80,13 @@ src/mjswan/template/public/_headers
 
 # Skins are fetched from the Hugging Face Hub (examples/demo/main.py), never committed
 *.vrm
+# The hand-made Pikachu suit is part of the repo for skin work.
+!/pikachu/vrm/*.vrm
+!/pikachu/vrm/pikachu_v1/pikachu_v1.vrm
+
+# Local Pikachu policy artifacts, regenerated or copied from the selected corpus.
+/pikachu/models/**/*.onnx
+/pikachu/models/**/*gate.json
+
+# The source branch builds locally; gh/pikachu_site holds the published files.
+/pikachu/dist/

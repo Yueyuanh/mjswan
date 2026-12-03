@@ -1,0 +1,126 @@
+# Pikachu browser site
+
+`pikachu_site` is the primary development branch. Reviewed changes are
+squash-merged into `main`. `gh/pikachu_site` holds the static files at its
+root for GitHub Pages and Cloudflare. Existing publication branches remain unchanged.
+Preparing a release is local; pushing or changing hosting settings is a separate,
+explicit publication step.
+
+From the `mjswan` repository directory, build and open the browser app:
+
+```sh
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main
+```
+
+## Robot versions
+
+The sidebar's **Robot version** selector switches between **Pikachu V038 Pilot**
+and **Pikachu V0375**. Each has a four-policy gate, independent biped and crawl
+scenes, the Pikachu V1 skin, and a matching robot scene for reference playback.
+Changing robot version exits reference mode and resets the selected robot's gate.
+
+V038 Pilot uses the exact ONNX exports from `mjlab_pikachu`'s native
+`sim2sim --v038-pilot` and `sim2sim_gate --v038-pilot` consumers. Its 87-value biped
+input includes six stand-hold channels and the custom residual actor. Gate transitions
+follow the native clip duration and reset the hold anchor after standing up.
+The V038 gate uses `endpoint_mix=0.5`, matching this command run from `mjlab_pikachu`:
+`uv run python -m mjlab.sim2sim_gate --v038-pilot --endpoint-mix 0.5`.
+This halves the steady-policy weight during transitions, giving the transition actor
+more control. Once the transition ends, the steady policy takes over fully.
+V0375 keeps its existing mix of 1.0.
+The 0.5 mix completed a 700-step native down/up smoke check and a browser down/up
+check, returning to standing heights of 0.225 m and 0.2248 m respectively. Commands,
+checksums and the validation scope are recorded in `gate/v038_pilot.json`.
+The four original actor files, checkpoints, native reports and checksums are recorded
+in `models/v038_pilot/manifest.json` and [gate/v038_pilot.json](gate/v038_pilot.json).
+ONNX files stay local and are copied into the static build.
+
+This is a user-requested **local pilot preview**, not a stable release. Native tests
+completed eight scenarios and passed six: biped hold, crawl forward and down-cycle
+passed in both consumers. The state-machine up-cycle failed the following walking
+command, and the gate up-cycle lost upright posture. These failures are retained.
+V0375 remains available for comparison; it also has previously recorded transition
+and crawl limitations in [gate/provenance.json](gate/provenance.json).
+
+## ONNX promotion
+
+A new or updated ONNX policy must pass local native sim2sim validation before it is
+promoted to this browser app or published website. Validate the exact exported file
+with the intended robot and control configuration, and record its checksum, validation
+command/configuration and result with the promotion. A changed ONNX, robot or control
+configuration requires validation again. Export success, numerical parity tests and
+reference motion playback alone do not satisfy this requirement. The current pilot
+preview preserves its known failures and does not claim stable promotion.
+
+## Local build and testing
+
+Use the sibling `mjlab_pikachu` checkout containing the V038 pilot bundle, checkpoints,
+ONNX exports, native validation reports and mocap references. Run the following
+commands from the `mjswan` repository directory, or use the build-and-launch command
+at the top of this page.
+
+Use `../mjlab_pikachu`, since the older `../mjlab` checkout does not contain V038
+Pilot. Unsetting `VIRTUAL_ENV` for this command avoids uv's active-environment warning;
+the build intentionally uses `mjlab_pikachu/.venv`. `PYTHONPATH` selects the local
+mjswan and Pikachu sources. To build and serve separately:
+
+```sh
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main --build-only
+
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  python -m pikachu.browser.main --no-build --host 127.0.0.1 --port 8096 --no-open
+```
+
+The first command builds both versions into the ignored `pikachu/dist/` directory.
+Pass `--version v038_pilot` or `--version v0375` to build just one profile.
+The V0375 actor files must already be in `models/v0375/`; their pinned source hashes
+are in its manifest. V038 pilot sync verifies the native reports, checkpoint and
+export identities before copying its actors. Gate composition is cached by actor,
+implementation and action-contract hashes.
+
+The V1 skin settings are in `browser/avatar_skin_v1.py`. **Show skin**, **Side by side**,
+**Skin skeleton** and **Skin springs** work with both robots. Ear springs start off.
+X cycles skin views, W/S, A/D and Q/E drive the robot, F switches posture, and R resets.
+Reference playback pauses robot physics and policy inference. It uses each robot's
+own model and a separate bundled motion-library directory, with Play/Pause and
+motion selection. It does not demonstrate policy behavior or physical feasibility.
+
+V038 Pilot's local crawl controls use the requested +/-0.5 range on all three axes
+(m/s for forward/lateral velocity, rad/s for yaw), in both the gate and standalone
+crawl scene. The panel, keyboard and gate input clamp agree. This exceeds the native
+validation ranges, so those reports do not qualify this configuration for promotion.
+
+```sh
+env -u VIRTUAL_ENV PYTHONPATH=src:../mjlab_pikachu/src \
+  uv run --project ../mjlab_pikachu --no-sync \
+  pytest pikachu/tests/test_gate_graph.py -q
+node pikachu/tests/test_gate_reference.mjs
+PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_versions.mjs
+PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_reference.mjs
+```
+
+The browser checks verify loading, input contracts, version selection, skin controls,
+reference playback and restoration. They do not establish robust locomotion or
+hardware readiness. Reset is available after a fall.
+
+## Prepare a publication branch locally
+
+After reviewing the local build:
+
+```sh
+env -u VIRTUAL_ENV uv run --no-sync python -m pikachu.browser.build_release
+```
+
+This creates a local checkout of `gh/pikachu_site` at `pikachu/.cache/site_release/`,
+replaces its static files from `pikachu/dist/`, and preserves hosting configuration.
+It refuses to overwrite a dirty release checkout. It does not commit, push, or change
+GitHub Pages or Cloudflare settings. Review that checkout before publishing.
+
+Code changes are merged into `pikachu_site`; published files come from a fresh build
+of that source. Hosting branch changes and cloud publication wait for explicit user
+instructions. No training or model-corpus modification is part of this site build.

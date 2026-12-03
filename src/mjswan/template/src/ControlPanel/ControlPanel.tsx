@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActionIcon,
   Anchor,
@@ -39,6 +39,8 @@ import { SliderRow } from './SliderRow';
 import { SplatSection } from './SplatSection';
 import { ViewerGuiSection, type ViewerGuiBinding } from './ViewerGuiSection';
 import VIEWER_GUI_PATHS from './viewer_gui_bindings.json';
+import { isEditableElement } from '../teleop/keys';
+import { crawlLimits } from '../teleop/crawlLimits';
 import type { ViewerGuiNode } from '../manifest';
 import type {
   CommandDescriptor,
@@ -62,6 +64,8 @@ export interface SelectOption {
 }
 
 interface ControlPanelProps {
+  reference?: { enabled: boolean; names: string[]; selected: string | null; playing: boolean;
+    onEnable: (enabled: boolean) => void; onSelect: (name: string | null) => void; onPlaying: (playing: boolean) => void };
   visible: boolean;
   onVisibleChange: (visible: boolean) => void;
   projects: SelectOption[];
@@ -90,6 +94,9 @@ interface ControlPanelProps {
   skins: SelectOption[];
   skinValue: string | null;
   onSkinChange: (value: string | null) => void;
+  skinBeside: boolean;
+  onSkinEnabledChange: (enabled: boolean) => void;
+  onSkinBesideChange: (enabled: boolean) => void;
   /** Whether command controls are enabled */
   commandsEnabled?: boolean;
   /** Command descriptors from the engine state snapshot. */
@@ -151,22 +158,6 @@ interface ControlPanelProps {
   credits: SceneCredits;
 }
 
-function isEditableElement(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) {
-    return false;
-  }
-
-  if (element.isContentEditable) {
-    return true;
-  }
-
-  return (
-    element.closest(
-      'input, textarea, select, [contenteditable], [role="textbox"], [role="searchbox"], [role="combobox"]'
-    ) !== null
-  );
-}
-
 /**
  * Format group name for display (e.g., "velocity" -> "Velocity")
  */
@@ -184,12 +175,14 @@ function SliderControl({
   onChange,
   disabled,
   enabledWhenValue,
+  limit,
 }: {
   command: CommandDescriptor;
   value: number;
   onChange: (id: string, value: number) => void;
   disabled?: boolean;
   enabledWhenValue?: number;
+  limit?: readonly [number, number];
 }) {
   const dependencyDisabled = command.enabledWhen !== undefined && (enabledWhenValue ?? 0) < 0.5;
   const isDisabled = disabled || dependencyDisabled;
@@ -200,16 +193,15 @@ function SliderControl({
   const range = command.adjustableRange;
   const [reach, setReach] = useState(range?.default ?? 0);
   // `min`/`max` are declared optional because they are slider-only; a slider has them.
-  const min = range ? -reach : (command.min ?? 0);
-  const max = range ? reach : (command.max ?? 1);
+  const min = Math.max(range ? -reach : (command.min ?? 0), limit?.[0] ?? -Infinity);
+  const max = Math.min(range ? reach : (command.max ?? 1), limit?.[1] ?? Infinity);
 
   // Narrowing the reach past the current value would leave the thumb outside the
   // track, so bring the command with it rather than showing a stale position.
   useEffect(() => {
-    if (!range) return;
-    const clamped = Math.max(-reach, Math.min(reach, value));
+    const clamped = Math.max(min, Math.min(max, value));
     if (clamped !== value) onChange(command.id, clamped);
-  }, [range, reach, value, command.id, onChange]);
+  }, [min, max, value, command.id, onChange]);
 
   return (
     <>
@@ -219,7 +211,7 @@ function SliderControl({
           label={range.label ?? `Max ${command.label}`}
           value={reach}
           min={range.min}
-          max={range.max}
+          max={limit === undefined ? range.max : Math.min(range.max, Math.max(-limit[0], limit[1]))}
           step={range.step}
           onChange={setReach}
           disabled={isDisabled}
@@ -263,8 +255,63 @@ function CheckboxControl({
   );
 }
 
+function GatePostureButton({ command, value, onChange, disabled }: {
+  command: CommandDescriptor;
+  value: number;
+  onChange: (id: string, value: number) => void;
+  disabled?: boolean;
+}) {
+  const [status, setStatus] = useState({ target: 1, phase: 1 });
+  const [pending, setPending] = useState(false);
+  const expected = useRef<number | null>(null);
+  useEffect(() => {
+    const update = (event: Event) => {
+      const { target, phase } = (event as CustomEvent<{ target: number; phase: number }>).detail;
+      if (expected.current !== null && target !== expected.current) return;
+      setStatus({ target, phase });
+      if (Math.abs(target - phase) < 1e-6) {
+        expected.current = null;
+        setPending(false);
+      }
+    };
+    const reset = () => {
+      expected.current = null;
+      setPending(false);
+      setStatus({ target: 1, phase: 1 });
+    };
+    window.addEventListener('pikachu-gate-progress', update);
+    window.addEventListener('pikachu-gate-reset', reset);
+    return () => {
+      window.removeEventListener('pikachu-gate-progress', update);
+      window.removeEventListener('pikachu-gate-reset', reset);
+    };
+  }, []);
+  const moving = pending || Math.abs(status.target - status.phase) >= 1e-6;
+  const progress = status.target === 0 ? 1 - status.phase : status.phase;
+  const label = (moving ? status.target : value) >= 0.5 ? '切换四足' : '切换双足';
+  const transitionLabel = status.target === 0 ? '切换四足' : '切换双足';
+  return (
+    <Box px="xs" pb="0.5em">
+      <Button fullWidth size="sm" disabled={disabled || moving}
+        aria-label={moving ? transitionLabel : label}
+        style={{ position: 'relative', overflow: 'hidden', background: '#285377', color: 'white', opacity: 1 }}
+        onClick={() => {
+          const target = value >= 0.5 ? 0 : 1;
+          expected.current = target;
+          setStatus({ target, phase: value >= 0.5 ? 1 : 0 });
+          setPending(true);
+          onChange(command.id, target);
+        }}>
+        {moving && <span aria-hidden="true" style={{ position: 'absolute', inset: 0, width: `${progress * 100}%`, background: '#4d9ee4', transition: 'width 80ms linear' }} />}
+        <span style={{ position: 'relative' }}>{moving ? `${transitionLabel} ${Math.round(progress * 100)}%` : label}</span>
+      </Button>
+    </Box>
+  );
+}
+
 function ControlPanel(props: ControlPanelProps) {
   const {
+    reference,
     visible,
     onVisibleChange,
     projects,
@@ -290,6 +337,9 @@ function ControlPanel(props: ControlPanelProps) {
     skins,
     skinValue,
     onSkinChange,
+    skinBeside,
+    onSkinEnabledChange,
+    onSkinBesideChange,
     commandsEnabled = false,
     commands,
     commandValues,
@@ -391,7 +441,7 @@ function ControlPanel(props: ControlPanelProps) {
       }
 
       const key = event.key.toLowerCase();
-      if (key !== 'c' && key !== 'r' && key !== 'i') {
+      if (key !== 'c' && key !== 'z' && key !== 'r' && key !== 'i') {
         return;
       }
 
@@ -401,7 +451,7 @@ function ControlPanel(props: ControlPanelProps) {
       }
 
       event.preventDefault();
-      if (key === 'c') {
+      if (key === 'c' || key === 'z') {
         onVisibleChange(!visible);
       } else if (key === 'i') {
         toggleAbout();
@@ -509,7 +559,7 @@ function ControlPanel(props: ControlPanelProps) {
       width="20em"
       visible={visible}
       onVisibleChange={onVisibleChange}
-      hiddenButtonTooltip="Show controls (C)"
+      hiddenButtonTooltip="Show controls (C or Z)"
     >
       <FloatingPanel.Handle>
         <Tooltip label={`mjswan ${MJSWAN_VERSION}`}>
@@ -612,10 +662,17 @@ function ControlPanel(props: ControlPanelProps) {
       </FloatingPanel.Handle>
       <FloatingPanel.Contents>
         <Box pt="0.375em">
+          {projects.length > 1 && projects.every((project) => project.label.startsWith('Pikachu ')) && (
+            <LabeledInput id="robot-version-select" label="Robot version">
+              <Select id="robot-version-select" data={projects} value={projectValue}
+                onChange={onProjectChange} allowDeselect={false} size="xs" />
+            </LabeledInput>
+          )}
           {scenes.length > 0 && (
             <LabeledInput id="scene-select" label="Scene">
               <Select
                 id="scene-select"
+                disabled={reference?.enabled}
                 placeholder="Select scene"
                 data={scenes}
                 value={sceneValue}
@@ -675,6 +732,7 @@ function ControlPanel(props: ControlPanelProps) {
             <LabeledInput id="policy-select" label="Policy">
               <Select
                 id="policy-select"
+                disabled={reference?.enabled}
                 placeholder="Select policy"
                 data={policies}
                 value={policyValue}
@@ -712,6 +770,7 @@ function ControlPanel(props: ControlPanelProps) {
           )}
 
           {skins.length > 0 && (
+            <>
             <LabeledInput id="skin-select" label="Skin">
               <Select
                 id="skin-select"
@@ -729,6 +788,13 @@ function ControlPanel(props: ControlPanelProps) {
                 comboboxProps={{ zIndex: 1000 }}
               />
             </LabeledInput>
+            <LabeledInput id="skin-enabled" label="Show skin">
+              <Checkbox id="skin-enabled" size="xs" checked={skinValue !== null} onChange={(event) => onSkinEnabledChange(event.currentTarget.checked)} />
+            </LabeledInput>
+            <LabeledInput id="skin-beside" label="Side by side">
+              <Checkbox id="skin-beside" size="xs" checked={skinBeside && skinValue !== null} disabled={skinValue === null} onChange={(event) => onSkinBesideChange(event.currentTarget.checked)} />
+            </LabeledInput>
+            </>
           )}
 
           {/* Command Groups - only show if there are commands */}
@@ -746,6 +812,11 @@ function ControlPanel(props: ControlPanelProps) {
                   >
                     {groupCommands.map((command) => {
                       if (command.type === 'checkbox') {
+                        if (command.id === 'posture:biped' && command.label === 'Biped (off: crawl)') {
+                          return <GatePostureButton key={command.id} command={command}
+                            value={commandValues[command.id] ?? 1} onChange={onCommandChange}
+                            disabled={!commandsEnabled} />;
+                        }
                         return (
                           <CheckboxControl
                             key={command.id}
@@ -783,6 +854,7 @@ function ControlPanel(props: ControlPanelProps) {
                           value={commandValues[command.id] ?? 0}
                           onChange={onCommandChange}
                           disabled={!commandsEnabled}
+                          limit={command.group === 'twist' && commands.some(c => c.id === 'posture:biped' && c.label === 'Biped (off: crawl)') && (commandValues['posture:biped'] ?? 1) < 0.5 ? crawlLimits(projectValue) : undefined}
                           enabledWhenValue={
                             command.enabledWhen
                               ? commandValues[`${command.group}:${command.enabledWhen}`]
@@ -794,6 +866,22 @@ function ControlPanel(props: ControlPanelProps) {
                   </CommandSection>
                 );
               })}
+            </CommandSection>
+          )}
+
+          {reference && (
+            <CommandSection label="Reference" expandByDefault={true}>
+              <Stack gap="xs" px="xs" pb="xs">
+                <Checkbox label="Enable Reference" size="xs" checked={reference.enabled}
+                  onChange={(event) => reference.onEnable(event.currentTarget.checked)} />
+                {reference.enabled && <>
+                  <Select label="Motion" data={reference.names} value={reference.selected} size="xs"
+                    onChange={reference.onSelect} searchable allowDeselect={false} />
+                  <Button size="xs" variant="light" fullWidth onClick={() => reference.onPlaying(!reference.playing)}>
+                    {reference.playing ? 'Pause' : 'Play'}
+                  </Button>
+                </>}
+              </Stack>
             </CommandSection>
           )}
 

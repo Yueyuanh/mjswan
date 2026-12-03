@@ -6,9 +6,13 @@ import { LoadingProvider, useLoading } from './contexts/LoadingContext';
 import { Loader } from './components/Loader';
 import { signalReady, signalError } from './core/utils/readySignal';
 import { createEngine } from './engine';
-import type { EnginePlugins, MjswanEngine, MjswanEngineState, SceneInput } from './engine';
+import type { CommandDescriptor, EnginePlugins, MjswanEngine, MjswanEngineState, SceneInput, SkinInput } from './engine';
 import { parseManifest, sanitizeName, type Catalog, type ProjectCatalog, type ByteSource } from './manifest';
 import type { MdpHandlers } from './ControlPanel/MdpSection';
+import { TeleopHud } from './teleop/TeleopHud';
+import { useKeyboardTeleop } from './teleop/keyboardTeleop';
+import { isEditableElement } from './teleop/keys';
+import { nextSkinView } from './teleop/skinView';
 import {
   applyUrlState,
   DEBUG_PARAM,
@@ -25,6 +29,15 @@ import './App.css';
 
 /** The engine's Debug Viz switch that `?xray=` keeps. */
 const XRAY_SWITCH = 'xray';
+
+/** Stable empties, so the teleop hook does not see a new array every render. */
+const NO_COMMANDS: readonly CommandDescriptor[] = [];
+const NO_VALUES: Readonly<Record<string, number>> = {};
+
+function besideSkin(input: SkinInput): SkinInput {
+  const offset = input.config.offset ?? [0, 0, 0];
+  return { ...input, config: { ...input.config, hide_robot: false, hide_tendons: false, offset: [offset[0], offset[1] + 0.7, offset[2]] } };
+}
 
 function paramFlag(param: string): boolean {
   return new URLSearchParams(window.location.search).get(param) !== '0';
@@ -80,13 +93,34 @@ function AppContent() {
   const [motionName, setMotionName] = useState<string | null>(null);
   const [splatName, setSplatName] = useState<string | null>(null);
   const [skinName, setSkinName] = useState<string | null>(null);
+  const [skinEnabled, setSkinEnabled] = useState(true);
+  const [skinBeside, setSkinBeside] = useState(() => new URLSearchParams(window.location.search).get(XRAY_PARAM) !== '1');
+  const lastSkinRef = useRef<string | null>(null);
+  const skinQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const skinRequestRef = useRef(0);
   const [debugVisEnabled, setDebugVisEnabled] = useState(() => paramFlag(DEBUG_PARAM));
   const [panelVisible, setPanelVisible] = useState(() => paramFlag(PANEL_PARAM));
   const [xray, setXray] = useState(() => new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1');
+  const viewRef = useRef({ enabled: true, beside: new URLSearchParams(window.location.search).get(XRAY_PARAM) !== '1', xray: new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1' });
   const [engineState, setEngineState] = useState<MjswanEngineState | null>(null);
+  const [referenceEnabled, setReferenceEnabled] = useState(false);
+  const [referenceNames, setReferenceNames] = useState<string[]>([]);
+  const [referenceName, setReferenceName] = useState<string | null>(null);
+  const [referencePlaying, setReferencePlaying] = useState(true);
+  const referenceSwitch = useRef(false);
+  const referenceActive = useRef(false);
+  const gateSnapshot = useRef<MjswanEngineState | null>(null);
+  const referenceElapsed = useRef(0);
+
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<MjswanEngine | null>(null);
+  const teleop = useKeyboardTeleop(
+    engineRef,
+    engineState?.commands ?? NO_COMMANDS,
+    engineState?.commandValues ?? NO_VALUES,
+    projectName,
+  );
   const mdpHandlers = useMemo<MdpHandlers>(
     () => ({
       onTermination: (name, patch) => engineRef.current?.mdp.terminations.set(name, patch),
@@ -131,6 +165,8 @@ function AppContent() {
         const motion = policy?.motions.find((m) => m.default) ?? policy?.motions[0];
         // An empty `?skin=` is the menu's None.
         const skinId = params.get(SKIN_PARAM);
+        setSkinEnabled(skinId !== '');
+        viewRef.current.enabled = skinId !== '';
         const skin = skinId === '' ? undefined : pickById(scene?.skins ?? [], skinId, scene?.skins[0]);
         setCatalog(cat);
         setProjectName(project?.name ?? null);
@@ -139,6 +175,7 @@ function AppContent() {
         setMotionName(motion?.name ?? null);
         setSplatName(scene?.splats[0]?.name ?? null);
         setSkinName(skin?.name ?? null);
+        lastSkinRef.current = skin?.name ?? null;
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : String(err));
@@ -184,6 +221,7 @@ function AppContent() {
           splat: sceneEntry.splats.find((s) => s.name === splatName)?.id ?? null,
           skin: sceneEntry.skins.find((s) => s.name === skinName)?.id ?? null,
         });
+        if (input.skin && viewRef.current.beside) input.skin = besideSkin(input.skin);
         await engine.loadScene(withPlugins(input));
         if (motionName) await engine.setMotion(motionName);
         hideLoading();
@@ -252,26 +290,118 @@ function AppContent() {
     const policy = scene.policies.find((p) => p.default) ?? scene.policies[0];
     const motion = policy?.motions.find((m) => m.default) ?? policy?.motions[0];
     const splat = scene.splats[0] ?? null;
-    const skin = scene.skins[0] ?? null;
+    const skin = skinEnabled ? (scene.skins.find((s) => s.name === lastSkinRef.current) ?? scene.skins[0] ?? null) : null;
     setSceneName(scene.name);
     setPolicyName(policy?.name ?? null);
     setMotionName(motion?.name ?? null);
     setSplatName(splat?.name ?? null);
     setSkinName(skin?.name ?? null);
+    if (skin) lastSkinRef.current = skin.name;
     showLoading(`Loading scene "${scene.name}"…`);
     try {
-      await engine.loadScene(
-        withPlugins(
-          await scene.buildScene({ policy: policy?.id, splat: splat?.id ?? null, skin: skin?.id ?? null }),
-        ),
-      );
+      skinRequestRef.current++;
+      await skinQueueRef.current;
+      const input = await scene.buildScene({ policy: policy?.id, splat: splat?.id ?? null, skin: skin?.id ?? null });
+      if (input.skin && skinBeside) input.skin = besideSkin(input.skin);
+      await engine.loadScene(withPlugins(input));
       if (motion) await engine.setMotion(motion.name);
     } catch (err) {
       console.error('Failed to load scene:', err);
     } finally {
       hideLoading();
     }
-  }, [showLoading, hideLoading, withPlugins]);
+  }, [showLoading, hideLoading, withPlugins, skinBeside, skinEnabled]);
+
+  const referenceScene = project?.name.startsWith('Pikachu ')
+    ? project.scenes.find((scene) => scene.name === 'Reference') : undefined;
+  const referenceBase = `${base}reference/${project?.id}/`;
+  useEffect(() => {
+    let cancelled = false;
+    setReferenceNames([]);
+    setReferenceName(null);
+    if (!referenceScene) return;
+    fetch(`${referenceBase}index.json`).then((response) => {
+      if (!response.ok) throw new Error(`Reference library: ${response.status}`);
+      return response.json() as Promise<string[]>;
+    }).then((names) => {
+      if (cancelled) return;
+      setReferenceNames(names);
+      setReferenceName(names.includes('stand_idle') ? 'stand_idle' : names[0] ?? null);
+    }).catch((error) => { if (!cancelled) console.error('Reference library failed:', error); });
+    return () => { cancelled = true; };
+  }, [referenceBase, referenceScene]);
+
+  const switchReference = useCallback(async (enabled: boolean) => {
+    const engine = engineRef.current;
+    if (!engine || !referenceScene || !sceneEntry || referenceSwitch.current) return;
+    referenceSwitch.current = true;
+    const camera = engine.camera.get();
+    const viewState = engine.getState();
+    showLoading(enabled ? 'Loading reference…' : 'Restoring robot control…');
+    try {
+      if (enabled) {
+        gateSnapshot.current = engine.getState();
+        const skin = skinEnabled ? (referenceScene.skins.find((s) => s.name === skinName) ?? referenceScene.skins[0]) : undefined;
+        const input = await referenceScene.buildScene({ skin: skin?.id ?? null });
+        if (input.skin && skinBeside) input.skin = besideSkin(input.skin);
+        input.startPaused = true;
+        await engine.loadScene(withPlugins(input));
+        referenceActive.current = true;
+        setReferenceEnabled(true);
+        referenceElapsed.current = 0;
+        setReferencePlaying(true);
+      } else {
+        referenceActive.current = false;
+        setReferenceEnabled(false);
+        await loadScene(sceneEntry);
+      }
+      engine.camera.set(camera);
+      engine.camera.setTracking(viewState.camera.tracking);
+      engine.graphics.set(viewState.graphics);
+    } catch (error) {
+      console.error('Reference mode switch failed:', error);
+      referenceActive.current = false;
+      setReferenceEnabled(false);
+      await loadScene(sceneEntry);
+    } finally {
+      referenceSwitch.current = false;
+      hideLoading();
+    }
+  }, [referenceScene, sceneEntry, skinEnabled, skinName, skinBeside, showLoading, hideLoading, withPlugins, loadScene]);
+
+  useEffect(() => {
+    if (!referenceEnabled || !referenceName) return;
+    let cancelled = false;
+    let animation = 0;
+    let start = 0;
+    type Frame = { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> };
+    fetch(`${referenceBase}${encodeURIComponent(referenceName)}.json`).then((response) => {
+      if (!response.ok) throw new Error(`Reference motion: ${response.status}`);
+      return response.json() as Promise<{ fps: number; keyframes: Frame[] }>;
+    }).then((clip) => {
+      if (cancelled || !clip.keyframes.length || !(clip.fps > 0)) return;
+      const draw = (time: number) => {
+        if (cancelled || !referenceActive.current) return;
+        if (!start) start = time - referenceElapsed.current;
+        if (referencePlaying) referenceElapsed.current = time - start;
+        const frame = Math.floor(referenceElapsed.current * clip.fps / 1000);
+        if (referencePlaying && frame >= clip.keyframes.length) {
+          const index = referenceNames.indexOf(referenceName);
+          const next = referenceNames[(index + 1) % referenceNames.length];
+          referenceElapsed.current = 0;
+          if (next && next !== referenceName) {
+            setReferenceName(next);
+            return;
+          }
+          start = time;
+        }
+        engineRef.current?.setKinematicPose(clip.keyframes[Math.min(frame, clip.keyframes.length - 1)]);
+        if (referencePlaying) animation = requestAnimationFrame(draw);
+      };
+      animation = requestAnimationFrame(draw);
+    }).catch((error) => console.error('Reference motion failed:', error));
+    return () => { cancelled = true; cancelAnimationFrame(animation); };
+  }, [referenceBase, referenceEnabled, referenceName, referenceNames, referencePlaying]);
 
   const handleSceneChange = useCallback(async (value: string | null) => {
     const scene = project?.scenes.find((s) => s.name === value);
@@ -281,6 +411,11 @@ function AppContent() {
   const handleProjectChange = useCallback(async (value: string | null) => {
     const next = catalog?.projects.find((p) => p.name === value);
     if (!next) return;
+    if (referenceSwitch.current) return;
+    referenceActive.current = false;
+    setReferenceEnabled(false);
+    referenceElapsed.current = 0;
+    gateSnapshot.current = null;
     setProjectName(next.name);
     if (next.scenes[0]) await loadScene(next.scenes[0]);
   }, [catalog, loadScene]);
@@ -336,28 +471,73 @@ function AppContent() {
     }
   }, [sceneEntry, showLoading, hideLoading]);
 
-  const handleSkinChange = useCallback(async (value: string | null) => {
+  const handleSkinChange = useCallback((value: string | null, beside = viewRef.current.beside) => {
     const engine = engineRef.current;
-    const skin = value === null ? null : sceneEntry?.skins.find((s) => s.name === value) ?? null;
+    const activeScene = referenceEnabled ? referenceScene : sceneEntry;
+    const skin = value === null ? null : activeScene?.skins.find((s) => s.name === value) ?? null;
     setSkinName(value);
+    setSkinEnabled(value !== null);
+    if (value !== null) lastSkinRef.current = value;
+    const request = ++skinRequestRef.current;
     if (!engine || (value !== null && !skin)) return;
-    showLoading(value === null ? 'Removing skin…' : `Loading skin "${value}"…`);
-    try {
-      await engine.setSkin(skin ? await skin.build() : null);
-    } catch (err) {
-      console.error('Failed to load skin:', err);
-    } finally {
-      hideLoading();
+    skinQueueRef.current = skinQueueRef.current.then(async () => {
+      if (request !== skinRequestRef.current) return;
+      showLoading(value === null ? 'Removing skin…' : `Loading skin "${value}"…`);
+      try {
+        const input = skin ? await skin.build() : null;
+        if (request !== skinRequestRef.current) return;
+        await engine.setSkin(input && beside ? besideSkin(input) : input);
+        if (request === skinRequestRef.current) engine.debugVis.set(XRAY_SWITCH, viewRef.current.xray);
+      } catch (err) {
+        console.error('Failed to load skin:', err);
+      } finally {
+        hideLoading();
+      }
+    });
+  }, [sceneEntry, referenceScene, referenceEnabled, showLoading, hideLoading]);
+
+  const setSkinView = useCallback((enabled: boolean, beside: boolean, through: boolean) => {
+    const previous = viewRef.current;
+    viewRef.current = { enabled, beside, xray: through };
+    setSkinBeside(beside);
+    setXray(through);
+    if (through && !debugVisEnabled) {
+      setDebugVisEnabled(true);
+      engineRef.current?.debugVis.setEnabled(true);
     }
-  }, [sceneEntry, showLoading, hideLoading]);
+    if (!enabled && skinName) lastSkinRef.current = skinName;
+    const value = enabled ? (skinName ?? sceneEntry?.skins.find((s) => s.name === lastSkinRef.current)?.name ?? sceneEntry?.skins[0]?.name ?? null) : null;
+    if (enabled !== previous.enabled || (enabled && beside !== previous.beside)) handleSkinChange(value, beside);
+    else engineRef.current?.debugVis.set(XRAY_SWITCH, through);
+  }, [debugVisEnabled, handleSkinChange, sceneEntry, skinName]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'KeyX' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !sceneEntry?.skins.length) return;
+      const target = event.target instanceof Element ? event.target : document.activeElement;
+      if (isEditableElement(target) && !(target instanceof HTMLInputElement && target.type === 'checkbox')) return;
+      event.preventDefault();
+      const next = nextSkinView(viewRef.current);
+      setSkinView(next.enabled, next.beside, next.xray);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sceneEntry, setSkinView]);
 
   const handleDebugVisChange = useCallback((id: string, enabled: boolean) => {
-    if (id === XRAY_SWITCH) setXray(enabled);
+    if (id === XRAY_SWITCH) {
+      setSkinView(true, enabled ? false : viewRef.current.beside, enabled);
+      return;
+    }
     engineRef.current?.debugVis.set(id, enabled);
-  }, []);
+  }, [setSkinView]);
 
   const handleDebugVisEnabledChange = useCallback((enabled: boolean) => {
     setDebugVisEnabled(enabled);
+    if (!enabled && viewRef.current.xray) {
+      viewRef.current.xray = false;
+      setXray(false);
+    }
     engineRef.current?.debugVis.setEnabled(enabled);
   }, []);
 
@@ -393,15 +573,31 @@ function AppContent() {
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <div className="app">
         <Loader />
+        {panelVisible && teleop.available && (
+          <TeleopHud
+            held={teleop.held}
+            vx={teleop.vx}
+            vy={teleop.vy}
+            vz={teleop.vz}
+            hasPosture={teleop.hasPosture}
+            biped={teleop.biped}
+            transitioning={teleop.transitioning}
+          />
+        )}
         {catalog && sceneEntry && (
           <ControlPanel
+            reference={referenceScene && sceneEntry.name === 'Gated posture transition' ? {
+              enabled: referenceEnabled, names: referenceNames, selected: referenceName,
+              playing: referencePlaying, onEnable: (enabled) => { void switchReference(enabled); },
+              onSelect: (name) => { referenceElapsed.current = 0; setReferenceName(name); }, onPlaying: setReferencePlaying,
+            } : undefined}
             visible={panelVisible}
             onVisibleChange={handlePanelVisibleChange}
             projects={options(catalog.projects)}
             projectValue={project?.name ?? null}
             projectLabel={project?.name ?? ''}
             onProjectChange={handleProjectChange}
-            scenes={options(project?.scenes ?? [])}
+            scenes={options((project?.scenes ?? []).filter((s) => s.id !== referenceScene?.id))}
             sceneValue={sceneName}
             onSceneChange={handleSceneChange}
             splats={options(sceneEntry.splats)}
@@ -423,10 +619,20 @@ function AppContent() {
             onMotionChange={handleMotionChange}
             skins={options(sceneEntry.skins)}
             skinValue={skinName}
-            onSkinChange={handleSkinChange}
-            commandsEnabled={!!policyName}
-            commands={engineState?.commands ? [...engineState.commands] : []}
-            commandValues={engineState?.commandValues ?? {}}
+            onSkinChange={(value) => {
+              viewRef.current.enabled = value !== null;
+              handleSkinChange(value);
+            }}
+            skinBeside={skinBeside}
+            onSkinEnabledChange={(enabled) => {
+              setSkinView(enabled, enabled ? viewRef.current.beside : false, false);
+            }}
+            onSkinBesideChange={(enabled) => {
+              setSkinView(true, enabled, false);
+            }}
+            commandsEnabled={!!policyName && !referenceEnabled}
+            commands={(referenceEnabled ? gateSnapshot.current?.commands : engineState?.commands) ? [...(referenceEnabled ? gateSnapshot.current!.commands : engineState!.commands)] : []}
+            commandValues={(referenceEnabled ? gateSnapshot.current?.commandValues : engineState?.commandValues) ?? {}}
             onCommandChange={(id, value) => engineRef.current?.commands.set(id, value)}
             onCommandTrigger={(id) => engineRef.current?.commands.trigger(id)}
             events={engineState?.events ? [...engineState.events] : []}
