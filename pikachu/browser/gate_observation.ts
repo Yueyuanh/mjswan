@@ -1,9 +1,11 @@
 import { ObservationBase } from 'mjswan/observation';
 import { quatApply, quatApplyInv, quatInverse, quatMultiply, quatToRot6d, yawQuat } from 'mjswan/math';
+import { GateBrake, type BrakeState } from './gate_brake';
 
 type Clip = { joint_pos: number[][]; joint_vel: number[][]; anchor_pos: number[][]; anchor_quat: number[][] };
 
 type RootState = { rootPos?: Float32Array; rootQuat?: Float32Array };
+const gateBusy = new WeakMap<object, boolean>();
 
 /** Native V038 HoldState: capture a world anchor after entering a stand command. */
 class HoldState {
@@ -65,6 +67,7 @@ export class GateTwist extends ObservationBase {
   compute(): Float32Array {
     const manager = this.runner.getContext()?.commandManager;
     if (!manager) throw new Error('Gate needs a command manager');
+    if (gateBusy.get(this.runner)) return new Float32Array(3);
     const twist = manager.getCommand('twist');
     const crawl = manager.getCommand('posture')[0] < 0.5;
     const limit = this.config.pilot ? 0.5 : 0.3;
@@ -84,6 +87,7 @@ export class GateReference extends ObservationBase {
   private robotOrigin = [0, 0, 0];
   private delta = [1, 0, 0, 0];
   private hold = new HoldState(Number(this.config.stand_height ?? 0.225));
+  private brake = new GateBrake();
 
   get size(): number { return this.config.pilot ? 65 : 59; }
 
@@ -91,12 +95,14 @@ export class GateReference extends ObservationBase {
     this.target = 1; this.phase = 1; this.direction = 0; this.first = true;
     this.lastTime = -1; this.cached = new Float32Array(59);
     this.hold.reset();
+    this.brake.reset();
+    gateBusy.delete(this.runner);
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new Event('pikachu-gate-reset'));
     }
   }
 
-  compute(state: { rootPos?: Float32Array; rootQuat?: Float32Array }): Float32Array {
+  compute(state: RootState & BrakeState): Float32Array {
     const context = this.runner.getContext();
     if (!context?.mjData || !state.rootPos || !state.rootQuat) throw new Error('Gate needs the robot root state');
     const time = context.mjData.time;
@@ -104,17 +110,27 @@ export class GateReference extends ObservationBase {
     this.lastTime = time;
     const requested = context.commandManager?.getCommand('posture');
     this.target = requested && requested[0] >= 0.5 ? 1 : 0;
+    const braking = this.config.pilot
+      ? this.brake.update(time, this.target, this.phase, state, context.commandManager!.getCommand('twist'))
+      : 'ready';
+    if (braking === 'cancelled') {
+      this.target = 1;
+      context.commandManager!.setValue('posture:biped', 1);
+    }
     const nextClip = (this.target > this.phase ? this.config.up : this.config.down) as Clip;
     const limit = this.config.pilot ? 1 / Math.max(1, nextClip.joint_pos.length - 1) : 0.005;
     const change = Math.max(-limit, Math.min(limit, this.target - this.phase));
-    this.phase = Math.max(0, Math.min(1, this.phase + change));
+    if (braking === 'ready') this.phase = Math.max(0, Math.min(1, this.phase + change));
+    const busy = Math.abs(this.target - this.phase) > 1e-6;
+    gateBusy.set(this.runner, Boolean(this.config.pilot && busy));
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent('pikachu-gate-progress', {
-        detail: { target: this.target, phase: this.phase },
+        detail: { target: this.target, phase: this.phase, stage: braking,
+          notice: braking === 'cancelled' ? '机器人未停稳，已取消切换。请先停止移动。' : undefined },
       }));
     }
-    const dir = Math.abs(this.target - this.phase) > (this.config.pilot ? 1e-6 : 0.02) ? (this.target > this.phase ? 1 : -1) : 0;
-    if (dir !== 0 && context.commandManager) {
+    const dir = braking === 'ready' && Math.abs(this.target - this.phase) > (this.config.pilot ? 1e-6 : 0.02) ? (this.target > this.phase ? 1 : -1) : 0;
+    if ((dir !== 0 || braking !== 'ready') && context.commandManager) {
       const twist = context.commandManager.getCommand('twist');
       if (Array.from(twist).some(value => value !== 0)) {
         for (const axis of ['lin_vel_x', 'lin_vel_y', 'ang_vel_z']) {
@@ -145,7 +161,7 @@ export class GateReference extends ObservationBase {
       out.set(this.hold.compute(time, state, context.commandManager!.getCommand('twist')), 59);
     }
     if (new URLSearchParams(window.location.search).has('pikachu_debug')) {
-      (window as any).__pikachuGate = { time, phase: this.phase, target: this.target, direction: dir,
+      (window as any).__pikachuGate = { time, phase: this.phase, target: this.target, direction: dir, stage: braking,
         rootPos: Array.from(state.rootPos), rootQuat: Array.from(state.rootQuat), frame, observation: Array.from(out) };
     }
     this.first = false; this.cached = out;

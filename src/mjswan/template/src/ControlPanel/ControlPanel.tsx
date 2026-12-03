@@ -261,14 +261,15 @@ function GatePostureButton({ command, value, onChange, disabled }: {
   onChange: (id: string, value: number) => void;
   disabled?: boolean;
 }) {
-  const [status, setStatus] = useState({ target: 1, phase: 1 });
+  const [status, setStatus] = useState<{ target: number; phase: number; stage?: string; notice?: string }>({ target: 1, phase: 1 });
   const [pending, setPending] = useState(false);
   const expected = useRef<number | null>(null);
   useEffect(() => {
     const update = (event: Event) => {
-      const { target, phase } = (event as CustomEvent<{ target: number; phase: number }>).detail;
-      if (expected.current !== null && target !== expected.current) return;
-      setStatus({ target, phase });
+      const detail = (event as CustomEvent<typeof status>).detail;
+      const { target, phase, stage } = detail;
+      if (expected.current !== null && target !== expected.current && stage !== 'cancelled') return;
+      setStatus((previous) => ({ ...detail, notice: detail.notice ?? previous.notice }));
       if (Math.abs(target - phase) < 1e-6) {
         expected.current = null;
         setPending(false);
@@ -303,8 +304,9 @@ function GatePostureButton({ command, value, onChange, disabled }: {
           onChange(command.id, target);
         }}>
         {moving && <span aria-hidden="true" style={{ position: 'absolute', inset: 0, width: `${progress * 100}%`, background: '#4d9ee4', transition: 'width 80ms linear' }} />}
-        <span style={{ position: 'relative' }}>{moving ? `${transitionLabel} ${Math.round(progress * 100)}%` : label}</span>
+        <span style={{ position: 'relative' }}>{status.stage === 'braking' ? '正在减速，站稳后切换四足' : moving ? `${transitionLabel} ${Math.round(progress * 100)}%` : label}</span>
       </Button>
+      {status.notice && <Text size="xs" c="orange" role="status" mt="xs">{status.notice}</Text>}
     </Box>
   );
 }

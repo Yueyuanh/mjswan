@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { observations } from '../dist/assets/plugins.js';
+import { pathToFileURL } from 'node:url';
+const pluginUrl = process.env.PIKACHU_PLUGINS_PATH
+  ? pathToFileURL(process.env.PIKACHU_PLUGINS_PATH).href : new URL('../dist/assets/plugins.js', import.meta.url).href;
+const { observations } = await import(pluginUrl);
 
 globalThis.window = { location: { search: '' } };
 const frame = (x) => ({
@@ -12,7 +15,10 @@ let requested = 1;
 const twist = [0.1, 0.2, 0.3];
 const ctx = { mjData: {time: 0}, commandManager: {
   getCommand: (name) => name === 'posture' ? [requested] : twist,
-  setValue: (name, value) => { twist[['twist:lin_vel_x', 'twist:lin_vel_y', 'twist:ang_vel_z'].indexOf(name)] = value; },
+  setValue: (name, value) => {
+    if (name === 'posture:biped') requested = value;
+    else twist[['twist:lin_vel_x', 'twist:lin_vel_y', 'twist:ang_vel_z'].indexOf(name)] = value;
+  },
 } };
 const runner = { getContext: () => ctx };
 const gateTwist = new observations.GateTwist(runner, {name: 'GateTwist'});
@@ -49,7 +55,8 @@ for (const [i, value] of [1, 0, 0, 1, 0, 0].entries()) assert.ok(Math.abs(obs[53
 console.log('GateReference: phase, direction, re-anchoring and reset passed');
 
 const hold = new observations.V038StandHold(runner, {name: 'V038StandHold'});
-const standing = {rootPos: new Float32Array([3, 4, .225]), rootQuat: new Float32Array([1, 0, 0, 0])};
+const standing = {rootPos: new Float32Array([3, 4, .225]), rootQuat: new Float32Array([1, 0, 0, 0]),
+  rootLinVel: new Float32Array(3), rootAngVel: new Float32Array(3)};
 twist.splice(0, 3, 0, 0, 0); ctx.mjData.time = 0;
 assert.deepEqual(Array.from(hold.compute(standing)), [0, 0, 0, 0, 0, 0]);
 ctx.mjData.time = .2;
@@ -74,3 +81,23 @@ assert.ok(Math.abs(obs[1] - (1 - 1 / 199)) < 1e-6);
 for (let i = 1; i < 199; i++) {ctx.mjData.time = i * .02; obs = pilot.compute(standing);}
 assert.ok(obs[1] < 1e-6); assert.equal(obs[3], 0);
 console.log('V038: stand capture, release, reset and native-duration gate phase passed');
+
+const brake = new observations.GateReference(runner, {name: 'GateReference', down: frame(0), up: frame(1000), pilot: true});
+brake.reset(); requested = 0; ctx.mjData.time = 0;
+standing.rootLinVel[0] = 0.5; twist.splice(0, 3, 0.6, 0, 0);
+obs = brake.compute(standing);
+assert.deepEqual(Array.from(obs.slice(0, 4)), [0, 1, 1, 0], 'braking must keep the full biped actor');
+assert.deepEqual(twist, [0, 0, 0]);
+twist.splice(0, 3, 0.8, -0.3, 0.4);
+assert.deepEqual(Array.from(pilotTwist.compute()), [0, 0, 0], 'slider writes cannot reach the actor during braking');
+ctx.mjData.time = 0.8; standing.rootLinVel[0] = 0;
+assert.equal(brake.compute(standing)[1], 1);
+ctx.mjData.time = 1.12; obs = brake.compute(standing);
+assert.ok(Math.abs(obs[1] - (1 - 1 / 199)) < 1e-6);
+assert.equal(obs[3], -1);
+brake.reset(); requested = 0; ctx.mjData.time = 0; standing.rootLinVel[0] = 0.5;
+brake.compute(standing); ctx.mjData.time = 5; obs = brake.compute(standing);
+assert.equal(requested, 1, 'timeout must cancel rather than force the transition');
+assert.equal(obs[1], 1); assert.equal(obs[3], 0);
+assert.deepEqual(Array.from(pilotTwist.compute()), [0, 0, 0]);
+console.log('V038: measured braking, actor selection, input lock and timeout cancellation passed');

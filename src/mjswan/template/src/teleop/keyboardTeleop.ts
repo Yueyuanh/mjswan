@@ -145,7 +145,11 @@ export function useKeyboardTeleop(
       if (moving !== movingRef.current) {
         movingRef.current = moving;
         setTransitioning(moving);
-        if (moving) stop();
+        if (moving) {
+          heldRef.current = new Set();
+          setHeld(heldRef.current);
+          stop();
+        }
       }
     };
     const onReset = () => {
@@ -179,6 +183,7 @@ export function useKeyboardTeleop(
       if (isEditableElement(target)) return;
       if (DRIVE_CODES.has(event.code)) {
         event.preventDefault();
+        if (event.repeat || Math.abs(gateRef.current.target - gateRef.current.phase) >= 1e-6) return;
         hold(event.code, true);
         return;
       }

@@ -188,5 +188,122 @@
     "scope": "Native nominal smoke check plus exported-graph numerical parity. Not a native rollout of the composed ONNX, a disturbance suite or qualification of the +/-0.5 crawl limits. Original bundle report failures are retained.",
     "browser_command": "PIKACHU_TEST_URL=http://127.0.0.1:8096/ node pikachu/tests/test_browser_versions.mjs",
     "browser_result": "Robot versions, V1 skin, reference and switch restoration passed; V038 root height 0.2246 m, post-transition 0.2248 m."
+  },
+  "browser_brake_preview": {
+    "source_base_commit": "c50c0d49378949de31de5fb18d1bdffb15e17077",
+    "endpoint_mix": 0.5,
+    "onnx_changed": false,
+    "gate_onnx_sha256": "57af4479092bdf14556d0f415cb87f8573c78f891d1974144c4e5b5cdd7e6aac",
+    "backend": "Real MuJoCo WASM with the published V038 scene and composed ONNX, no skin, no XR session, deterministic paused-engine control steps. Only the plugin control layer differs.",
+    "control": {
+      "horizontal_speed_max_m_s": 0.06,
+      "angular_speed_max_rad_s": 0.2,
+      "tilt_max_deg": 20,
+      "stable_for_s": 0.3,
+      "minimum_braking_s": 0.6,
+      "cancel_after_s": 5
+    },
+    "cases": [
+      {
+        "case": "forward",
+        "requested_twist": [
+          0.6,
+          0,
+          0
+        ],
+        "braking_s": 1.18,
+        "first_down_horizontal_speed_m_s": 0.0124,
+        "final_root_height_m": 0.2187,
+        "final_phase": 0
+      },
+      {
+        "case": "idle",
+        "requested_twist": [
+          0,
+          0,
+          0
+        ],
+        "braking_s": 0.0,
+        "first_down_horizontal_speed_m_s": 0.0055,
+        "final_root_height_m": 0.219,
+        "final_phase": 0
+      },
+      {
+        "case": "fast-forward",
+        "requested_twist": [
+          0.8,
+          0,
+          0
+        ],
+        "braking_s": 1.14,
+        "first_down_horizontal_speed_m_s": 0.0114,
+        "final_root_height_m": 0.2189,
+        "final_phase": 0
+      },
+      {
+        "case": "backward",
+        "requested_twist": [
+          -0.45,
+          0,
+          0
+        ],
+        "braking_s": 0.68,
+        "first_down_horizontal_speed_m_s": 0.0101,
+        "final_root_height_m": 0.2189,
+        "final_phase": 0
+      },
+      {
+        "case": "lateral",
+        "requested_twist": [
+          0,
+          0.35,
+          0
+        ],
+        "braking_s": 0.74,
+        "first_down_horizontal_speed_m_s": 0.0257,
+        "final_root_height_m": 0.219,
+        "final_phase": 0
+      },
+      {
+        "case": "turn",
+        "requested_twist": [
+          0,
+          0,
+          0.5
+        ],
+        "braking_s": 0.64,
+        "first_down_horizontal_speed_m_s": 0.0112,
+        "final_root_height_m": 0.2187,
+        "final_phase": 0
+      },
+      {
+        "case": "idle-roundtrip",
+        "requested_twist": [
+          0,
+          0,
+          0
+        ],
+        "braking_s": 0.0,
+        "first_down_horizontal_speed_m_s": 0.0055,
+        "final_root_height_m": 0.2247,
+        "final_phase": 1
+      }
+    ],
+    "trace_directory": "pikachu/.cache/gate_brake",
+    "trace_sha256": {
+      "protocol.json": "8a6010dd8e7aec9a95df8dc47f9391d1313a471e8f30db4378f85476a703dab4",
+      "baseline.json": "3e7c24e89c5496e6f638eb3edbdb4fcee1d48d21c69bda0324918d9ff3a69cb6",
+      "candidate.json": "dc60fc705ad9b28b85fdc3189c12b074e90a6e8f7f0a10eb3da1f4d51f2f086a",
+      "native_criterion.json": "2d5796e3e1a3b1c420c91ddc12057212648b66aff4a922b54c4661619f5cc121"
+    },
+    "roundtrip_physics_max_difference": 0.0,
+    "checks": [
+      "Seven pure brake unit cases passed.",
+      "Plugin integration verifies direction zero and full biped actor during braking, blocked velocity writes and timeout cancellation.",
+      "Full webpage forward walking to crawl, repeated held-key stop, fresh-key rearming, up return and persistent cancellation notice passed.",
+      "Existing V0375 browser gate regression passed."
+    ],
+    "native_criterion": "The task native crawl fell_over predicate was applied offline to settled crawl rows in both reports. Neither baseline nor candidate triggered it. This diagnoses unsafe moving entry and an altered endpoint pose; it does not reproduce or establish elimination of every reported fall.",
+    "scope": "Local browser control regression only. No policy export, native rollout of the revised control flow, stable qualification or cloud publication."
   }
 }
