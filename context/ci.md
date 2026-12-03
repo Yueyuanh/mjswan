@@ -41,6 +41,10 @@ and startup, not Cloudflare account permissions, production branch selection, ed
 cache state or a successful authenticated deployment. Incident evidence is recorded
 in [the Cloudflare build report](../pikachu/doc/cloudflare_build_failures_20261203.md).
 
+The seven Node regression checks run with `--test-isolation=none`: Wrangler's bundled
+runtime can break Node's test-worker serialization channel. Running the same assertions
+in one process avoids that transport failure; no test is skipped or bypassed.
+
 Pikachu ONNX promotion requires passing local native sim2sim validation of the exact
 exported policy with the intended robot and control configuration before it enters
 the browser app or published site. Record the checksum, validation command/configuration
