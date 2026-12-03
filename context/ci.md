@@ -25,6 +25,22 @@ checkout. It never commits, pushes or changes hosting settings. The static branc
 contains only release files at its root. Cloud publication requires the user's
 explicit instruction after local review; old publication branches remain available.
 
+`make site-check-install` installs the pinned deployment tooling and enables the
+repository's pre-push hook. Every push updating `gh/pikachu_site` runs `make site-check`
+against the exact outgoing commit. It uses an ordinary clone with a 26 MiB Git-pack
+sentinel, validates the explicit `previews` block, runs Wrangler's real upload asset
+scanner and checks manifest/HTML references and the plugin's content hash. Chromium
+then loads the cloned site, its plugin and the running policy. A failure blocks the
+push; the local report records the tested commit. Source-only pushes are unaffected.
+
+The tooling pins Wrangler 4.170.0 and Playwright. The asset scanner adapter exposes
+Wrangler's existing scanner in memory, without changing the installed package;
+changing Wrangler requires reviewing that adapter. `wrangler deploy --dry-run` alone
+does not exercise upload-time size checks. These checks establish local packaging
+and startup, not Cloudflare account permissions, production branch selection, edge
+cache state or a successful authenticated deployment. Incident evidence is recorded
+in [the Cloudflare build report](../pikachu/doc/cloudflare_build_failures_20261203.md).
+
 Pikachu ONNX promotion requires passing local native sim2sim validation of the exact
 exported policy with the intended robot and control configuration before it enters
 the browser app or published site. Record the checksum, validation command/configuration
