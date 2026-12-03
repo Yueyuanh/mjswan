@@ -32,3 +32,16 @@ docs-build:
 .PHONY: docs-serve
 docs-serve:
 	uv run --with-requirements requirements.txt --directory docs zensical serve
+
+PIKACHU_NODE := $(if $(wildcard src/mjswan/template/.nodeenv/bin/node),src/mjswan/template/.nodeenv/bin/node,node)
+SITE_REF ?= gh/pikachu_site
+
+.PHONY: site-check
+site-check:
+	WRANGLER_SEND_METRICS=false $(PIKACHU_NODE) --test pikachu/tests/test_cloudflare.cjs
+	WRANGLER_SEND_METRICS=false $(PIKACHU_NODE) pikachu/browser/check_cloudflare.cjs --ref "$(SITE_REF)" --report pikachu/.cache/cloudflare-pre-push.json
+
+.PHONY: site-check-install
+site-check-install:
+	npm ci --prefix pikachu/cloudflare --ignore-scripts --no-audit --no-fund
+	git config core.hooksPath "$(CURDIR)/.githooks"

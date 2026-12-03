@@ -124,3 +124,35 @@ GitHub Pages or Cloudflare settings. Review that checkout before publishing.
 Code changes are merged into `pikachu_site`; published files come from a fresh build
 of that source. Hosting branch changes and cloud publication wait for explicit user
 instructions. No training or model-corpus modification is part of this site build.
+
+## Cloudflare release checks
+
+Install the local publishing checks once, then check every candidate release commit:
+
+```sh
+make site-check-install
+make site-check
+# Check another committed candidate without publishing it:
+make site-check SITE_REF=<commit>
+```
+
+The install target enables a pre-push hook for this checkout, including its release
+worktree. Pushes to `gh/pikachu_site` stop if the regression tests, upload scanner,
+asset references or browser startup fail. The scanner uses the pinned Wrangler
+version against an ordinary Git clone, including an oversized Git-pack sentinel;
+it does not rely on `wrangler deploy --dry-run`. Chromium uses `CHROME_PATH`, the
+system Google Chrome, or Playwright's installed Chromium. Node 24 from the frontend's
+`.nodeenv` is used when available. The latest passing result, with its exact commit,
+is written to `pikachu/.cache/cloudflare-pre-push.json`.
+
+Cloudflare Workers Builds should use production branch `gh/pikachu_site`, repository
+root, no build command, `npx wrangler deploy` for production and `npx wrangler preview`
+for previews. The published `wrangler.jsonc` must contain `previews: {}` and the
+published `.assetsignore` must exclude `.git` and local tooling metadata. The release
+preparation step preserves both files. These settings do not use the source branch
+as an already-built static site.
+
+See [the failure record](doc/cloudflare_build_failures_20261203.md) for the observed
+errors, their causes, fixes, regression coverage and validation limits. Local success
+does not establish authenticated Cloudflare deployment or invalidate an old browser
+tab's manifest. After publication, check a fresh page against that deployment.
