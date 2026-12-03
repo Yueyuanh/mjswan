@@ -248,6 +248,9 @@ class Engine implements MjswanEngine {
       enter: (id) => this.enterXr(id),
       exit: () => this.runtime.exitXr(),
       setHandTracking: (enabled) => this.runtime.setHandTracking(enabled),
+      setPanel: (config) => this.runtime.setXrPanel(config),
+      move: (input) => this.runtime.moveXr(input),
+      recenter: () => this.runtime.recenterXr(),
     };
     this.preview = {
       show: (input) => this.runtime.showPreview(input),

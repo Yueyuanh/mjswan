@@ -13,6 +13,16 @@ All times quoted from build logs below are UTC as recorded by Cloudflare.
 - `spec_read`: `spec/agent-defaults.md`, `spec/git-management.md`.
 - Tool versions: Wrangler 4.170.0, Playwright 1.61.1, frontend Node 24.19.0.
 
+## Local test-worker serialization
+
+While checking the XR candidate, Node 24.19.0's isolated test worker failed with
+`Unable to deserialize cloned data due to invalid or unsupported version` before
+all seven assertions could report. This was a local test-runner transport failure,
+not a successful deployment check or a new Cloudflare server error. The make target
+now uses `--test-isolation=none`, running the same seven uploader regression checks
+in one process. All seven then passed. The exact outgoing commit must still pass
+the separate ordinary-clone upload scanner and browser startup gate.
+
 ## Missing preview configuration
 
 The build at `2026-12-03T06:00:12Z` failed with:

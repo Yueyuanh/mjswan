@@ -427,6 +427,8 @@ export interface PreviewControls {
   onChange(listener: (preview: PreviewGeom, done: boolean) => void): () => void;
 }
 
+export type { XrPanelConfig, XrPanelPage, XrPanelButton, XrMove } from '../core/xr/panel';
+
 export interface XrControls {
   /**
    * Start a session. Call it from the click that asks for one: the browser grants a session
@@ -437,6 +439,11 @@ export interface XrControls {
   enter(id: XrSessionId): Promise<void>;
   exit(): Promise<void>;
   setHandTracking(enabled: boolean): void;
+  setPanel(config: import('../core/xr/panel').XrPanelConfig | null): void;
+  /** Normalized held input, zero stops virtual observer movement. Only acts in XR. */
+  move(input: import('../core/xr/panel').XrMove): void;
+  /** Place the observer near the tracked robot, facing it, within the virtual world. */
+  recenter(): void;
 }
 
 /** Immutable snapshot pushed to {@link MjswanEngine.subscribe} listeners. */

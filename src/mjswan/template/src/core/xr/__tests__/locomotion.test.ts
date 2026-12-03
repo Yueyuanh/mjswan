@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
-import { updateXrLocomotion } from '../locomotion';
+import { moveXrObserver, recenterXrObserver, updateXrLocomotion } from '../locomotion';
 
 /** Enough of an `XRSession`: the input sources it reads gamepads off. */
 function session(sources: Array<{ handedness: string; axes: number[] }>): XRSession {
@@ -25,6 +25,31 @@ const FRAME = 0.05;
 const STEP = MOVE_SPEED * FRAME;
 /** What a full-deflection stick turns through in one `move`, in radians. */
 const SWEEP = ((TURN_SPEED * FRAME) / 180) * Math.PI;
+
+describe('wrist observer movement', () => {
+  it('recenters an off-center head facing the robot while preserving its floor height', () => {
+    const { rig, camera } = rigged();
+    rig.position.set(8, 0.2, -6);
+    rig.rotation.y = 0.9;
+    const target = new THREE.Vector3(1, 0.4, 2);
+    recenterXrObserver(rig, camera, target, new THREE.Vector3(1, 0, 0));
+    const head = camera.getWorldPosition(new THREE.Vector3());
+    expect(head.x).toBeCloseTo(1.9);
+    expect(head.z).toBeCloseTo(2);
+    expect(head.y).toBeCloseTo(1.8);
+    expect(camera.getWorldDirection(new THREE.Vector3()).x).toBeCloseTo(-1);
+    expect(rig.quaternion.length()).toBeCloseTo(1);
+  });
+
+  it('moves along the head heading and ignores invalid input', () => {
+    const { rig, camera } = rigged();
+    moveXrObserver(rig, camera, { forward: 1, right: 0, turn: 0 }, 0.5);
+    expect(rig.position.z).toBeCloseTo(-0.3);
+    moveXrObserver(rig, camera, { forward: NaN, right: Infinity, turn: NaN }, 0.5);
+    expect(rig.position.z).toBeCloseTo(-0.3);
+    expect(rig.position.x).toBe(0);
+  });
+});
 
 /** A head 1.6 m up and off the play-area centre, facing -Z as a fresh camera does. */
 function rigged(): {

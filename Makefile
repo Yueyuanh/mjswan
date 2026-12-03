@@ -38,7 +38,7 @@ SITE_REF ?= gh/pikachu_site
 
 .PHONY: site-check
 site-check:
-	WRANGLER_SEND_METRICS=false $(PIKACHU_NODE) --test pikachu/tests/test_cloudflare.cjs
+	WRANGLER_SEND_METRICS=false $(PIKACHU_NODE) --test --test-isolation=none pikachu/tests/test_cloudflare.cjs
 	WRANGLER_SEND_METRICS=false $(PIKACHU_NODE) pikachu/browser/check_cloudflare.cjs --ref "$(SITE_REF)" --report pikachu/.cache/cloudflare-pre-push.json
 
 .PHONY: site-check-install

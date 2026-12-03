@@ -26,6 +26,7 @@ export function CommandSection({
 
   return (
     <Paper
+      className="glass-section"
       withBorder
       style={{
         borderWidth: '1px',
@@ -38,6 +39,7 @@ export function CommandSection({
       }}
     >
       <Paper
+        className="glass-section-label"
         onClick={toggle}
         style={{
           fontSize: '0.875em',

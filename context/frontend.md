@@ -77,6 +77,47 @@ Its `SceneGraphics`, one per model, holds what MuJoCo's classic renderer adds: `
 
 ## Interaction, pick and preview
 
+### Immersive wrist controls
+
+`engine.xr.setPanel` installs host-owned radial pages and press/release callbacks.
+`core/xr/wristPanel.ts` draws them above the left wrist, with a center close cross,
+page switch and Stop. Right-index touch or session `selectstart`/`selectend` operates
+them. Handedness comes from connected input sources, never controller indices.
+Vision Pro transient pointers can follow the persistent hands in `inputSources`;
+their target ray selects the wrist launcher without accessing continuous eye gaze.
+Loss of tracking, input removal, session blur/end, closing and page changes release
+held controls. The right physics hand parks while it operates the panel.
+
+The SPA owns robot command names in `teleop/xrTeleop.ts`, using the keyboard's speed
+fraction, ramp and crawl limits. Reference playback rejects physical robot commands.
+Keyboard ramp writes stop during XR. `xr.move` moves the virtual observer, and
+`xr.recenter` places it 0.9 m in front of the tracked body's heading in opaque VR.
+The SPA requests physical hands on entry, aligns the skin with the robot for XR,
+and restores desktop skin placement and the hand switch on exit. Observer height
+offsets are bounded and terrain grounding keeps the eyes above the ground.
+
+`HandMocap.bind` reserves an unused collision bit, adds it only to existing collision
+geoms' affinities, and assigns it to hand types with zero affinity. It recomputes
+the body filter masks too. This supports scenes with `contype=0, conaffinity=1`
+without enabling visual geoms, hand self-contact or any new scene-to-scene pair.
+Hands park outside a visible XR session. Pinching during contact arms the shared
+grab weld; loss of the palm pose releases it. Recenter releases holds before moving
+the rig, so a teleport cannot pull a held robot across the scene. These viewer-only
+changes leave shipped models, policies and the desktop's original contact pairs intact.
+
+On VR capability detection the SPA enables available hand tracking once, respecting
+later manual changes, expands the WebXR section and shows a Chinese quick-start dialog.
+Entering a session still requires the browser's user gesture. On first wrist acquisition
+in each session the circular panel and a dismissible Chinese spatial guide open together.
+Wrist button labels remain English. The sidebar and tutorial use system fonts, rounded
+translucent surfaces and CSS backdrop blur (with dark and reduced-transparency variants);
+XR canvases use translucent gradients and edge highlights instead of a costly scene blur.
+
+Actions includes `Skin view`, calling the same SPA callback as the X key: beside,
+skin only, Xray and robot only. Entry starts XR in an aligned view with matching UI
+state; exit restores the saved desktop view. Choosing beside inside XR deliberately
+shows a separate avatar with no physics, while the robot retains its collision shapes.
+
 Two directories under `src/core/` are viewer-only, outside any MDP, and neither reaches Python, the manifest or the `.swn` document:
 
 - `interaction/`: the pointer's view, pull, push and grab modes behind one `InteractionManager`, the only writer of `xfrc_applied`, and `pick.ts`, the `mj_ray` behind `engine.pick`. While the loop is halted, every mode but View reports unavailable (`unavailableReason`) and its presses go to the camera: each acts through the physics step, so a drag would draw an arrow and move nothing.

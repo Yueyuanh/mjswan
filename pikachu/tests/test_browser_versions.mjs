@@ -25,6 +25,15 @@ try {
   assert.ok(pilot.rootPos.every(Number.isFinite));
   assert.equal(pilot.observation.length, 65);
   assert.ok(pilot.rootPos[2] > 0.18 && pilot.rootPos[2] < 0.28, `Pilot standing height: ${pilot.rootPos[2]}`);
+  // XR's Skin view calls this same X-key callback, including its serialized skin loads.
+  await page.locator('canvas').first().click({position: {x: 400, y: 150}});
+  for (const [enabled, beside] of [[true, false], [true, false], [false, false], [true, true]]) {
+    await page.keyboard.press('x');
+    await page.waitForFunction(({enabled, beside}) =>
+      document.querySelector('#skin-enabled')?.checked === enabled &&
+      document.querySelector('#skin-beside')?.checked === beside, {enabled, beside});
+  }
+  await page.getByLabel('Skin springs', {exact: true}).waitFor({timeout: 90000});
   await page.getByLabel('Skin skeleton', {exact: true}).click();
   await page.screenshot({path: '/tmp/pikachu_site_v038.png'});
   await page.getByRole('button', {name: '切换四足'}).click();

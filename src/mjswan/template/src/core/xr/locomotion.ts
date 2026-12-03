@@ -7,6 +7,7 @@
  * standing off-centre sideways through the scene.
  */
 import * as THREE from 'three';
+import type { XrMove } from './panel';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -96,4 +97,28 @@ function turn(rig: THREE.Object3D, camera: THREE.Camera, yaw: number, seconds: n
   rig.position.sub(head).applyQuaternion(rotation).add(head);
   // Normalized, or thousands of small products drift off unit length over a session.
   rig.quaternion.premultiply(rotation).normalize();
+}
+
+/** Wrist buttons use the same head-relative movement, at a slower walking speed. */
+export function moveXrObserver(rig: THREE.Object3D, camera: THREE.Camera, input: XrMove, seconds: number): void {
+  const clamp = (n: number) => Number.isFinite(n) ? THREE.MathUtils.clamp(n, -1, 1) : 0;
+  slide(rig, camera, clamp(input.right) * 0.4, -clamp(input.forward) * 0.4, seconds);
+  turn(rig, camera, clamp(input.turn) * 0.5, seconds);
+}
+
+/** Place the head in front of a target, preserving the headset's physical floor height. */
+export function recenterXrObserver(rig: THREE.Object3D, camera: THREE.Camera, target: THREE.Vector3, facing: THREE.Vector3): void {
+  const front = facing.clone().setY(0).normalize();
+  if (front.lengthSq() < 1e-6) front.set(1, 0, 0);
+  camera.getWorldDirection(forward).setY(0).normalize();
+  if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+  const desired = front.clone().negate();
+  const angle = Math.atan2(forward.z * desired.x - forward.x * desired.z, forward.dot(desired));
+  rotation.setFromAxisAngle(UP, angle);
+  rig.quaternion.premultiply(rotation).normalize();
+  camera.getWorldPosition(head);
+  const destination = target.clone().addScaledVector(front, 0.9);
+  rig.position.x += destination.x - head.x;
+  rig.position.z += destination.z - head.z;
+  rig.updateMatrixWorld(true);
 }

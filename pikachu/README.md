@@ -125,6 +125,31 @@ Code changes are merged into `pikachu_site`; published files come from a fresh b
 of that source. Hosting branch changes and cloud publication wait for explicit user
 instructions. No training or model-corpus modification is part of this site build.
 
+## Vision Pro demonstration
+
+VR-capable devices automatically enable available hand tracking, expand WebXR and show
+a Chinese beginner guide. Enter VR to start 0.9 m in front of the robot; the left-wrist
+menu and Chinese spatial guide open when tracking arrives. Wrist buttons stay English.
+After closing the menu, raise the left wrist, look at its OPEN circle and pinch with the right hand, or touch
+the circle with the right index finger. The round panel's center cross closes it.
+Hold a direction to move, release to stop; Stop also clears movement. Tap the page
+name to cycle through Robot, View and Actions. Robot offers forward/back, sideways,
+turning and biped/crawl. View moves the observer without walking in the room.
+Actions offers Near robot, Lower/Raise view, Skin view, Reset and Exit VR. Skin view
+cycles the same four modes as X: beside, skin only, Xray and robot only. Entering XR
+starts with an aligned skin; leaving XR restores the previous desktop view.
+
+For pushing and lifting, leave Enable Reference off: reference playback pauses
+physics. Touch the robot's torso to push; touch and pinch to hold, move the hand to
+lift, and release the pinch to drop it. The avatar is aligned over the robot in XR;
+contacts use the robot's physical collision shapes, including when a skin is visible.
+Tracking loss releases a hold. Recenter releases held objects before moving the view.
+Virtual movement does not change Vision Pro's room boundary or passthrough behavior.
+Skin placement, keyboard driving and the desktop camera return after leaving XR.
+
+The local test evidence and remaining headset checks are in
+[the XR validation record](doc/xr_interaction_validation_20261203.md).
+
 ## Cloudflare release checks
 
 Install the local publishing checks once, then check every candidate release commit:

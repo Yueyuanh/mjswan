@@ -14,7 +14,9 @@ import {
 import { themeToVars } from "@mantine/vanilla-extract";
 
 export const theme = createTheme({
-  fontFamily: "Inter",
+  fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", Inter, sans-serif',
+  primaryColor: 'blue',
+  defaultRadius: 'md',
   autoContrast: true,
   components: {
     Checkbox: Checkbox.extend({
@@ -72,7 +74,7 @@ export const theme = createTheme({
     }),
     Button: Button.extend({
       defaultProps: {
-        radius: "xs",
+        radius: "md",
         styles: {
           label: {
             fontWeight: 450,
