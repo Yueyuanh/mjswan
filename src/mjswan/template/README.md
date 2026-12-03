@@ -63,6 +63,22 @@ the same values the bundled app's `?scene=` / `?policy=` parameters use. A `.swn
 the [Engine API](https://mjswan.readthedocs.io/en/latest/api/engine/) for `setPolicy`,
 `camera`, `commands`, `subscribe`, `captureThumbnail` and `dispose`.
 
+## Immersive controls
+
+`engine.xr.enter('vr')` starts an immersive session from a user gesture.
+`setHandTracking(true)` enables physical hands when the scene supports injection.
+An optional `setPanel({ pages, onAction, recenterOnEntry, openOnEntry, guide })` draws radial controls
+on the left wrist, operated by right-index touch or right-hand XR selection.
+Buttons call `onAction(id, true)` when pressed and `false` when released, including
+tracking loss and session end. The host owns each button's meaning; the SPA maps
+its Robot, View and Actions pages to commands and observer movement.
+
+`xr.move({ forward, right, turn, up })` supplies normalized held observer input;
+zero stops it. `xr.recenter()` returns near the tracked robot in opaque VR.
+Recenter releases physical holds. Passthrough sessions retain room alignment.
+Configure these controls independently of desktop DOM controls, which are absent
+inside immersive WebXR. See the exported `XrPanelConfig` and `XrControls` types.
+
 ## Custom MDP terms
 
 When authoring custom observations, commands, events, or terminations for a mjswan

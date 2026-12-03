@@ -45,7 +45,8 @@ export function updateRigGrounding(
   mujoco: MainModule,
   mjModel: MjModel | null,
   mjData: MjData | null,
-  seconds: number
+  seconds: number,
+  heightOffset = 0,
 ): void {
   if (!mjModel || !mjData) {
     return;
@@ -60,7 +61,7 @@ export function updateRigGrounding(
   }
 
   const limit = CLIMB_SPEED * seconds;
-  rig.position.y += THREE.MathUtils.clamp(ground - rig.position.y, -limit, limit);
+  rig.position.y += THREE.MathUtils.clamp(ground + heightOffset - rig.position.y, -limit, limit);
 
   // Being inside the ground is worse than a jump, so this one ignores the rate limit.
   const floor = ground + MIN_HEAD_CLEARANCE - headAboveRig;

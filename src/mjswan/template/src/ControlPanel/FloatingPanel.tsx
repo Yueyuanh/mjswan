@@ -262,6 +262,7 @@ export default function FloatingPanel({
       }}
     >
       <Paper
+        className="glass-panel"
         radius="xs"
         shadow="0.1em 0 1em 0 rgba(0,0,0,0.1)"
         style={{

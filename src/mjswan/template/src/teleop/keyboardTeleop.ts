@@ -225,6 +225,12 @@ export function useKeyboardTeleop(
       const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
       const engine = engineRef.current;
+      if (engine?.getState().xrSessions.some((session) => session.active)) {
+        heldRef.current = new Set();
+        speedRef.current = { x: 0, y: 0, z: 0 };
+        writtenRef.current = { x: 0, y: 0, z: 0 };
+        return;
+      }
       const axisX = axesRef.current.forward;
       const axisY = axesRef.current.lateral;
       const axisZ = axesRef.current.yaw;

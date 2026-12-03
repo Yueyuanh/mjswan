@@ -240,6 +240,7 @@ export default defineConfig({
   },
   assetsInclude: ['**/*.wasm'],
   server: {
+    watch: { ignored: ['**/.nodeenv/**', '**/.venv/**'] },
     port: 8000,
     host: true,
     headers: isMt ? {

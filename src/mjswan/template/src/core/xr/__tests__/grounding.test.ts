@@ -88,6 +88,20 @@ function settle(
 }
 
 describe('updateRigGrounding', () => {
+  it('allows virtual lowering while keeping the head above the terrain', () => {
+    const { rig, camera, headY } = rigged(1.5);
+    const mj = mujocoWith(() => 0);
+    for (let i = 0; i < 20; i++) {
+      updateRigGrounding(rig, camera, mj, MODEL, DATA, FRAME, -0.8);
+      rig.updateMatrixWorld(true);
+    }
+    expect(headY()).toBeCloseTo(0.7);
+    for (let i = 0; i < 20; i++) {
+      updateRigGrounding(rig, camera, mj, MODEL, DATA, FRAME, -2);
+      rig.updateMatrixWorld(true);
+    }
+    expect(headY()).toBeCloseTo(MIN_HEAD_CLEARANCE);
+  });
   it('puts the floor on the ground and leaves the headset its own height', () => {
     for (const headHeight of [1.5, 1.7, 1.9]) {
       const { rig, ground, headY } = rigged(headHeight);

@@ -86,16 +86,7 @@ const GRIP_MASS = 0.05;
 /** The palm is what a whole arm leans through; its bones are the two off the wrist. */
 const PALM_MASS = 0.15;
 
-/**
- * The hand collides with the scene but never with itself: two adjacent bones share a
- * joint, so their caps always overlap, and a mocap wall — immovable, and with no velocity
- * for the solver to work from — shoves the dynamic grip capsule beside it out of its
- * weld, leaving the fingertips 78 degrees off their bones on a flat hand held still.
- *
- * MuJoCo pairs two geoms when `(contype1 & conaffinity2) || (contype2 & conaffinity1)`:
- * at `2 / 1` that is false between two hand geoms and true against the default `1 / 1`,
- * which is the whole scene.
- */
+/** Initial masks, replaced at bind with an unused scene bit to support custom masks. */
 const SELF_EXCLUDE = 'contype="2" conaffinity="1"';
 
 /**
@@ -245,6 +236,34 @@ type BoundHand = {
   weld: string;
 };
 
+/** Add hand contacts without changing any existing scene-to-scene filter result. */
+export function configureHandCollision(model: MjModel, handGeoms: ReadonlySet<number>): void {
+  if (!handGeoms.size) return;
+  let used = 0;
+  for (let g = 0; g < model.ngeom; g++) {
+    if (!handGeoms.has(g)) used |= model.geom_contype[g] | model.geom_conaffinity[g];
+  }
+  let bit = 0;
+  for (let i = 0; i < 30; i++) {
+    if ((used & (1 << i)) === 0) { bit = 1 << i; break; }
+  }
+  if (!bit) throw new Error('No free collision bit for XR hands.');
+  model.body_contype.fill(0);
+  model.body_conaffinity.fill(0);
+  for (let g = 0; g < model.ngeom; g++) {
+    if (handGeoms.has(g)) {
+      model.geom_contype[g] = bit;
+      model.geom_conaffinity[g] = 0;
+    } else if (model.geom_contype[g] || model.geom_conaffinity[g]) {
+      model.geom_conaffinity[g] |= bit;
+    }
+    // MuJoCo also filters body pairs before it visits individual geoms.
+    const body = model.geom_bodyid[g];
+    model.body_contype[body] |= model.geom_contype[g];
+    model.body_conaffinity[body] |= model.geom_conaffinity[g];
+  }
+}
+
 export class HandMocap {
   private readonly hands: THREE.XRHandSpace[];
   private bound: BoundHand[] = [];
@@ -310,6 +329,7 @@ export class HandMocap {
       const hand = handOfBody.get(mjModel.geom_bodyid[g]);
       if (hand !== undefined) this.handOfGeom.set(g, hand);
     }
+    configureHandCollision(mjModel, new Set(this.handOfGeom.keys()));
     if (this.bound.every((hand) => hand.segments.length === 0)) {
       console.warn('[HandMocap] no injected hand bodies found in the model');
     }
@@ -320,9 +340,10 @@ export class HandMocap {
    * back teleports its dynamic body instead of letting the weld drag it in from the
    * parking spot, which would arrive as one enormous impulse.
    */
-  update(mjModel: MjModel, mjData: MjData): void {
+  update(mjModel: MjModel, mjData: MjData, suppressed: (hand: number) => boolean = () => false): void {
     for (const [hand, boundHand] of this.bound.entries()) {
-      const joints = this.hands[hand]?.joints;
+      const tracked = this.hands[hand]?.visible !== false && !suppressed(hand);
+      const joints = tracked ? this.hands[hand]?.joints : undefined;
       for (const bound of boundHand.segments) {
         const from = joints?.[bound.segment.from];
         const to = joints?.[bound.segment.to];
@@ -402,7 +423,7 @@ export class HandMocap {
     for (const [hand, boundHand] of this.bound.entries()) {
       if (!this.weld.has(boundHand.weld)) continue;
       const holding = this.weld.heldBy(boundHand.weld) !== null;
-      if (!this.hands[hand]?.inputState.pinching) {
+      if (!this.hands[hand]?.inputState.pinching || !boundHand.palm?.tracked) {
         if (holding) this.weld.release(mjData, boundHand.weld);
         continue;
       }

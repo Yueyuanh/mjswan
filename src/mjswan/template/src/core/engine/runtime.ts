@@ -43,7 +43,9 @@ import {
   POINTER_WELD,
   injectPointerGrabXml,
 } from '../interaction/grabInject';
-import { updateXrLocomotion } from '../xr/locomotion';
+import { moveXrObserver, recenterXrObserver, updateXrLocomotion } from '../xr/locomotion';
+import { WristPanel } from '../xr/wristPanel';
+import type { XrMove, XrPanelConfig } from '../xr/panel';
 import { updateRigGrounding } from '../xr/grounding';
 import {
   XR_SESSION_IDS,
@@ -424,6 +426,10 @@ export class mjswanRuntime {
   private readonly archive: ArchiveLimits | undefined;
   private readonly picker: SurfacePicker;
   private readonly handMocap: HandMocap;
+  private readonly wristPanel: WristPanel;
+  private xrMove: XrMove = { forward: 0, right: 0, turn: 0 };
+  private xrRecenterPending = false;
+  private xrHeightOffset = 0;
   /** The hand-tracking switch, applied at the next model build. */
   private handTrackingEnabled: boolean;
   private modelHasHands = false;
@@ -633,6 +639,8 @@ export class mjswanRuntime {
       this.xrRig.add(hand);
     }
     this.handMocap = new HandMocap(hands, this.weldHold);
+    this.wristPanel = new WristPanel(this.scene, this.xrRig, this.camera, hands,
+      () => this.renderer.xr.getReferenceSpace());
     this.handTrackingEnabled = handTracking;
 
     void this.checkXrSupport();
@@ -1377,6 +1385,18 @@ export class mjswanRuntime {
     this.onXrChange?.();
   }
 
+  setXrPanel(config: XrPanelConfig | null): void {
+    this.wristPanel.configure(config);
+  }
+
+  moveXr(input: XrMove): void {
+    if (this.activeXr) this.xrMove = { ...input };
+  }
+
+  recenterXr(): void {
+    if (this.activeXr) this.xrRecenterPending = true;
+  }
+
   /**
    * Asks for the session from the host's click: the browser grants one only inside that
    * gesture, so nothing is awaited before the request. `hand-tracking` is decided here,
@@ -1388,7 +1408,7 @@ export class mjswanRuntime {
     this.enteringXr = true;
     const hands = this.wantsHands();
     try {
-      const session = await xr.requestSession(XR_SESSION_MODES[id], xrSessionInit(id, hands));
+      const session = await xr.requestSession(XR_SESSION_MODES[id], xrSessionInit(id, hands || this.wristPanel.enabled));
       this.xrSession = session;
       session.addEventListener('end', () => this.onXrSessionClosed(session), { once: true });
       return { id, session, hands };
@@ -1426,6 +1446,7 @@ export class mjswanRuntime {
         throw error;
       }
       this.activeXr = id;
+      this.wristPanel.attach(session);
       this.onXrChange?.();
     } finally {
       this.enteringXr = false;
@@ -1440,6 +1461,11 @@ export class mjswanRuntime {
     if (this.xrSession !== session) return;
     this.xrSession = null;
     this.activeXr = null;
+    this.wristPanel.attach(null);
+    this.xrMove = { forward: 0, right: 0, turn: 0 };
+    this.xrRecenterPending = false;
+    this.xrHeightOffset = 0;
+    if (this.mjData && this.modelHasHands) this.handMocap.park(this.mjData);
     this.onXrChange?.();
   }
 
@@ -2434,7 +2460,11 @@ export class mjswanRuntime {
     if (from === 0) {
       // Viewer-only: pointer modes and tracked hands, not part of the MDP.
       this.interaction.preStep();
-      if (this.modelHasHands) this.handMocap.update(this.mjModel, this.mjData);
+      if (this.modelHasHands) {
+        if (this.renderer.xr.isPresenting && this.xrSession?.visibilityState === 'visible') {
+          this.handMocap.update(this.mjModel, this.mjData, (hand) => this.wristPanel.suppresses(hand));
+        } else this.handMocap.park(this.mjData);
+      }
     }
 
     return stepPhysics(
@@ -2711,6 +2741,7 @@ export class mjswanRuntime {
     this.preXrCameraOffset = this.camera.position.clone().sub(this.controls.target);
     this.xrClock.start();
     this.xrFirstFrame = true;
+    this.xrRecenterPending = this.wristPanel.recenterOnEntry;
     // Blend mode rather than which button was pressed: anything but `opaque` composites
     // the room in behind the scene, so the scene has to stop covering it.
     const passthrough = this.renderer.xr.getEnvironmentBlendMode() !== 'opaque';
@@ -2726,6 +2757,11 @@ export class mjswanRuntime {
   };
 
   private onXrSessionEnd = (): void => {
+    this.wristPanel.attach(null);
+    this.xrMove = { forward: 0, right: 0, turn: 0 };
+    this.xrRecenterPending = false;
+    this.xrHeightOffset = 0;
+    if (this.mjData && this.modelHasHands) this.handMocap.park(this.mjData);
     this.passthrough.exit();
     this.groundsRig = false;
     this.xrClock.stop();
@@ -2739,7 +2775,7 @@ export class mjswanRuntime {
     this.controls.update();
   };
 
-  private render = (): void => {
+  private render = (_time?: number, frame?: XRFrame): void => {
     this.debugVizSet.update();
 
     // In a session the head pose owns the camera, and OrbitControls stays out of it, or its
@@ -2755,7 +2791,29 @@ export class mjswanRuntime {
       if (this.xrFirstFrame) {
         this.xrFirstFrame = false;
       } else {
-        updateXrLocomotion(this.xrRig, this.camera, this.renderer.xr.getSession(), seconds);
+        if (this.xrRecenterPending && this.groundsRig) {
+          if (this.mjData && this.modelHasHands) this.handMocap.park(this.mjData);
+          const body = this.cameraState.trackBodyId;
+          const target = this.controls.target.clone();
+          const facing = new THREE.Vector3(1, 0, 0);
+          if (body !== null && this.mjData) {
+            getPosition(this.mjData.xpos, body, target);
+            const quaternion = new THREE.Quaternion();
+            getQuaternion(this.mjData.xquat, body, quaternion);
+            facing.applyQuaternion(quaternion);
+          }
+          recenterXrObserver(this.xrRig, this.camera, target, facing);
+          this.xrRecenterPending = false;
+        }
+        this.wristPanel.update(frame);
+        const visible = this.xrSession?.visibilityState === 'visible';
+        if (visible) {
+          moveXrObserver(this.xrRig, this.camera, this.xrMove, seconds);
+          const up = this.xrMove.up ?? 0;
+          if (Number.isFinite(up)) this.xrHeightOffset = THREE.MathUtils.clamp(
+            this.xrHeightOffset + THREE.MathUtils.clamp(up, -1, 1) * 0.4 * seconds, -1.2, 1.2);
+          updateXrLocomotion(this.xrRig, this.camera, this.renderer.xr.getSession(), seconds);
+        }
         if (this.groundsRig) {
           updateRigGrounding(
             this.xrRig,
@@ -2763,7 +2821,8 @@ export class mjswanRuntime {
             this.mujoco,
             this.mjModel,
             this.mjData,
-            seconds
+            seconds,
+            this.xrHeightOffset,
           );
         }
       }
@@ -2860,6 +2919,7 @@ export class mjswanRuntime {
     navigator.xr?.removeEventListener('devicechange', this.onXrDeviceChange);
     // The headset would otherwise stay on a scene nothing renders any more.
     void this.xrSession?.end().catch(() => {});
+    this.wristPanel.dispose();
     // Await stop so the loop halts before we free the state it reads.
     await this.stop();
     this.policyRunner = null;

@@ -96,3 +96,89 @@ body {
 .mantine-Slider-markWrapper:last-of-type .mantine-Slider-markLabel {
   transform: translate(-85%, 0.03rem) !important;
 }
+
+.glass-panel.mantine-Paper-root {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.8), rgba(241, 245, 251, 0.66));
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: 0 20px 60px rgba(22, 35, 60, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-panel .glass-section {
+  border-radius: 14px;
+  border-color: rgba(115, 135, 160, 0.16);
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.glass-panel .glass-section-label {
+  border-radius: 8px;
+  background: rgba(243, 247, 252, 0.86);
+  color: #4c5d76;
+  letter-spacing: 0.01em;
+}
+
+.glass-panel .mantine-Input-input {
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(100, 125, 160, 0.2);
+  box-shadow: inset 0 1px 2px rgba(36, 55, 85, 0.025);
+}
+
+.glass-panel .mantine-Button-root,
+.xr-guide-card .mantine-Button-root {
+  border-radius: 12px;
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+
+.glass-panel .mantine-Button-root[data-variant="filled"],
+.xr-guide-card .mantine-Button-root[data-variant="filled"] {
+  box-shadow: 0 3px 10px rgba(24, 104, 212, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.xr-guide-card.mantine-Modal-content {
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.9), rgba(237, 244, 253, 0.8));
+  -webkit-backdrop-filter: blur(36px) saturate(150%);
+  backdrop-filter: blur(36px) saturate(150%);
+  box-shadow: 0 28px 90px rgba(19, 38, 67, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.xr-guide-card .xr-guide-header { background: transparent; padding: 24px 28px 8px; }
+.xr-guide-card .xr-guide-body { padding: 8px 28px 28px; }
+.xr-guide-hero { padding: 12px 0 24px; }
+.xr-guide-hero .xr-guide-eyebrow { color: #1877d9; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; }
+.xr-guide-hero .xr-guide-heading { margin-top: 10px; font-size: 27px; line-height: 1.3; font-weight: 650; letter-spacing: -0.04em; }
+.xr-guide-card .mantine-List-item { line-height: 1.7; }
+
+[data-mantine-color-scheme="dark"] .glass-panel.mantine-Paper-root,
+[data-mantine-color-scheme="dark"] .xr-guide-card.mantine-Modal-content {
+  background: linear-gradient(140deg, rgba(42, 49, 63, 0.82), rgba(27, 33, 46, 0.72));
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-mantine-color-scheme="dark"] .glass-panel .glass-section {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+[data-mantine-color-scheme="dark"] .glass-panel .glass-section-label {
+  background: rgba(51, 59, 75, 0.9);
+  color: #d3deef;
+}
+
+[data-mantine-color-scheme="dark"] .glass-panel .mantine-Input-input {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel.mantine-Paper-root, .xr-guide-card.mantine-Modal-content { -webkit-backdrop-filter: none; backdrop-filter: none; background: #f0f4fa; }
+  [data-mantine-color-scheme="dark"] .glass-panel.mantine-Paper-root,
+  [data-mantine-color-scheme="dark"] .xr-guide-card.mantine-Modal-content { background: #242c3b; }
+}

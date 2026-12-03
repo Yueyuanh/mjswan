@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
-import { HAND_SEGMENTS, handWeldNames, injectHandMocapXml, quatFromZ, HandMocap } from '../handMocap';
+import { configureHandCollision, HAND_SEGMENTS, handWeldNames, injectHandMocapXml, quatFromZ, HandMocap } from '../handMocap';
 import { WeldHold } from '../../grab/weldHold';
 
 type MainModule = import('mujoco').MainModule;
@@ -198,13 +198,13 @@ const CUBE_HALF = 0.03;
 const SUBSTEPS = 10;
 
 /** A 6 cm box on the floor. Its mass is the load the hand has to carry. */
-const cubeScene = (mass: number) => `<mujoco>
+const cubeScene = (mass: number, masked = false) => `<mujoco>
   <option timestep="0.002"/>
   <worldbody>
     <geom name="floor" type="plane" size="5 5 .1"/>
     <body name="cube" pos="0 0 ${CUBE_HALF + 0.001}">
       <freejoint/>
-      <geom type="box" size="${CUBE_HALF} ${CUBE_HALF} ${CUBE_HALF}" mass="${mass}"/>
+      <geom type="box" size="${CUBE_HALF} ${CUBE_HALF} ${CUBE_HALF}" mass="${mass}" ${masked ? 'contype="0" conaffinity="1"' : ''}/>
     </body>
   </worldbody>
 </mujoco>`;
@@ -221,8 +221,8 @@ describe('HandMocap against the real WASM', () => {
    * `oneSided` drops the fingers, so nothing opposes the palm and the box has only
    * friction to hang from.
    */
-  function clampAndLift(mass: number, { oneSided = false, pinch = true } = {}) {
-    const xml = injectHandMocapXml(cubeScene(mass));
+  function clampAndLift(mass: number, { oneSided = false, pinch = true, masked = false, loseTracking = false } = {}) {
+    const xml = injectHandMocapXml(cubeScene(mass, masked));
     const mjModel = (
       mujoco as unknown as { MjModel: { from_xml_string(s: string): MjModel } }
     ).MjModel.from_xml_string(xml);
@@ -282,8 +282,11 @@ describe('HandMocap against the real WASM', () => {
 
     const grabId = mujoco.mj_name2id(mjModel, mujoco.mjtObj.mjOBJ_EQUALITY.value, 'mjswan_xr0_grab');
     const weldHeld = mjData.eq_active[grabId];
-    hand.pinch(false);
-    step(base + 0.25);
+    if (loseTracking) {
+      for (const joint of Object.values(hand.joints)) joint.visible = false;
+      mocap.update(mjModel, mjData);
+    } else hand.pinch(false);
+    if (!loseTracking) step(base + 0.25);
     return { lifted, held, weldHeld, weldReleased: mjData.eq_active[grabId] };
   }
 
@@ -308,6 +311,19 @@ describe('HandMocap against the real WASM', () => {
     const pinched = clampAndLift(2.0);
     expect(pinched.weldHeld).toBe(1);
     expect(pinched.weldReleased).toBe(0);
+  });
+
+  it('carries a load using the Pikachu 0/1 collision filter', () => {
+    const result = clampAndLift(2, { masked: true });
+    expect(result.lifted).toBeGreaterThan(0.21);
+    expect(result.weldHeld).toBe(1);
+    expect(result.weldReleased).toBe(0);
+  });
+
+  it('releases a held load when the palm loses tracking during a pinch', () => {
+    const result = clampAndLift(2, { masked: true, loseTracking: true });
+    expect(result.weldHeld).toBe(1);
+    expect(result.weldReleased).toBe(0);
   });
 
   /** A model with one scripted hand bound to it, parked. */
@@ -441,5 +457,32 @@ describe('HandMocap against the real WASM', () => {
   it('never arms the weld from contact alone', () => {
     const { weldHeld } = clampAndLift(2.0, { pinch: false });
     expect(weldHeld).toBe(0);
+  });
+});
+
+describe('XR collision isolation', () => {
+  it('preserves every original scene pair, enables masked collision geoms, skips visual geoms and hand pairs', () => {
+    const types = [0, 0, 1, 2, 4, 8, 3, 0, 2, 2];
+    const affinities = [1, 0, 1, 4, 2, 15, 7, 8, 1, 1];
+    const bodyIds = types.map((_, i) => i);
+    const model = {
+      ngeom: types.length,
+      geom_contype: new Int32Array(types), geom_conaffinity: new Int32Array(affinities),
+      geom_bodyid: new Int32Array(bodyIds),
+      body_contype: new Int32Array(types), body_conaffinity: new Int32Array(affinities),
+    } as unknown as MjModel;
+    const pair = (a: number, b: number) => Boolean(
+      (model.geom_contype[a] & model.geom_conaffinity[b]) |
+      (model.geom_contype[b] & model.geom_conaffinity[a]),
+    );
+    const before = types.slice(0, 8).map((_, a) => types.slice(0, 8).map((_, b) => pair(a, b)));
+    configureHandCollision(model, new Set([8, 9]));
+    for (let a = 0; a < 8; a++) {
+      for (let b = 0; b < 8; b++) expect(pair(a, b), `${a}/${b}`).toBe(before[a][b]);
+      expect(pair(a, 8)).toBe(a !== 1);
+      expect(model.body_conaffinity[a]).toBe(model.geom_conaffinity[a]);
+    }
+    expect(pair(8, 9)).toBe(false);
+    expect(model.geom_contype[8]).toBe(16);
   });
 });
