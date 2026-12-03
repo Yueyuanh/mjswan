@@ -167,9 +167,9 @@ def test_records_mjlabs_real_velocity_joystick():
         (-0.5, 0.5, 0.0),
         (-1.0, 1.0, 0.0),
     ]
-    # viser's hard 0.1..10.0 companion bounds, initialized to the task's limit.
+    # viser's companion bounds, initialized to the task's limit.
     assert inputs[1]["adjustable_range"] == {
-        "min": 0.1,
+        "min": 0.0,
         "max": 10.0,
         "step": 0.1,
         "default": 1.0,
@@ -200,12 +200,16 @@ class TestSceneGui:
         assert list(self._paths(tree)) == [
             "Scene/Camera/Track camera",
             "Scene/Camera/FOV (°)",
+            "Scene/Lock tracking height",
             "Scene/Debug Viz/Enabled",
             "Scene/Debug Viz/All envs",
             "Scene/Debug Viz/<debug_vis>",
         ]
         fov = tree[0]["children"][0]["children"][1]
         assert (fov["min"], fov["max"], fov["step"], fov["default"]) == (20, 150, 1, 60)
+        height_lock = tree[0]["children"][1]
+        assert height_lock["type"] == "checkbox"
+        assert height_lock["default"] is True
 
     def test_every_path_the_panel_binds_is_one_mjlab_declares(self):
         """A control mjlab renames would otherwise go unbound, drawn but inert."""

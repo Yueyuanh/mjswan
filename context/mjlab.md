@@ -22,6 +22,8 @@ mjlab stays a soft dependency: it is imported lazily inside the functions that n
   - observation terms are named but not carried (the functions mjswan traces are not in the file), so an observation group is never reconstructed from this.
 - **`detect.py`**: `is_from_mjlab`, the duck-typed check the adapters share, and `field_default` / `differs`, with which the observation and action adapters find a config field set off its default (the first to refuse it, the second to warn).
 
+The scene GUI recorder bypasses the live viewer constructor. It explicitly seeds the state read by `create_scene_gui`, including `lock_tracking_height=True`, matching mjlab's viewer default. GUI declaration callbacks are recorded without running them or starting a server.
+
 ## `source/`: a reference in, local files out
 
 Each module backs one `add_<layer>_<source>()` family, knows nothing about what the files mean, and carries its own optional dependency: one extra per backend (`mjswan[wandb]`, `mjswan[hf]`), imported inside a function so `import mjswan` touches neither.

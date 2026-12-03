@@ -247,6 +247,7 @@ def record_scene_gui() -> list[dict[str, Any]] | None:
     scene.num_envs = 1
     scene.env_idx = 0
     scene.camera_tracking_enabled = True
+    scene.lock_tracking_height = True
     scene.show_all_envs = False
     scene.debug_visualization_enabled = True
     # Read only to place the camera, which the browser's viewer config already does.
