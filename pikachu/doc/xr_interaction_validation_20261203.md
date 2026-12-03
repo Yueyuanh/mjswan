@@ -34,6 +34,9 @@ Actions includes recenter, lower/raise view, reset and exit. Grounding limits he
 clearance, and recenter releases holds before moving. These operations move the
 virtual observer and do not alter the headset's room boundary.
 
+Actions also offers Skin view, calling the same callback as keyboard X. It cycles
+beside, skin only, Xray and robot only; the saved desktop choice returns on exit.
+
 Hands now contact the robot's existing collision shapes, including its `0/1` masks.
 Contact plus pinch enables a physical weld hold; release or palm tracking loss drops
 the object. Menu interaction parks the right physics hand. The skin aligns with the
@@ -57,7 +60,7 @@ PW_CHROMIUM_PATH=/usr/bin/google-chrome npx playwright test --workers=1
 ```
 
 - TypeScript and ESLint pass.
-- Unit tests: 1,178 pass, one pre-existing skip, across 92 files.
+- Unit tests: 1,179 pass, one pre-existing skip, across 92 files.
 - Browser engine tests: 16 pass, including desktop rendering, scene switching,
   pointer interaction, preview handles, XR lifecycle and wrist-menu gestures.
 - The wrist test checks reversed hand indices, a third transient pointer, direct

@@ -13,6 +13,7 @@ export function installXrTeleop(
   engine: MjswanEngine,
   project: () => string | null,
   reference: () => boolean,
+  cycleSkin: () => void = () => {},
 ): () => void {
   let held: string | null = null;
   let transitioning = false;
@@ -52,7 +53,7 @@ export function installXrTeleop(
       { label: 'Robot', buttons: buttons('') },
       { label: 'View', buttons: buttons('view:') },
       { label: 'Actions', buttons: [
-        { id: 'near', label: 'Near robot' }, null,
+        { id: 'near', label: 'Near robot' }, { id: 'skin', label: 'Skin view' },
         { id: 'reset', label: 'Reset' }, { id: 'view:down', label: 'Lower view' },
         { id: 'exit', label: 'Exit VR' }, { id: 'view:up', label: 'Raise view' }, null, null,
       ] },
@@ -61,6 +62,7 @@ export function installXrTeleop(
       if (!pressed) { if (id === held) stop(); return; }
       stop();
       if (id === 'stop') return;
+      if (id === 'skin') { cycleSkin(); return; }
       if (id === 'near') { engine.xr.recenter(); return; }
       if (id === 'exit') { void engine.xr.exit().catch(console.warn); return; }
       if (id === 'reset') { if (!reference()) engine.reset(); return; }

@@ -135,7 +135,9 @@ the circle with the right index finger. The round panel's center cross closes it
 Hold a direction to move, release to stop; Stop also clears movement. Tap the page
 name to cycle through Robot, View and Actions. Robot offers forward/back, sideways,
 turning and biped/crawl. View moves the observer without walking in the room.
-Actions offers Near robot, Lower/Raise view, Reset and Exit VR.
+Actions offers Near robot, Lower/Raise view, Skin view, Reset and Exit VR. Skin view
+cycles the same four modes as X: beside, skin only, Xray and robot only. Entering XR
+starts with an aligned skin; leaving XR restores the previous desktop view.
 
 For pushing and lifting, leave Enable Reference off: reference playback pauses
 physics. Touch the robot's torso to push; touch and pinch to hold, move the hand to

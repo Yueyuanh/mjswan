@@ -113,6 +113,11 @@ Wrist button labels remain English. The sidebar and tutorial use system fonts, r
 translucent surfaces and CSS backdrop blur (with dark and reduced-transparency variants);
 XR canvases use translucent gradients and edge highlights instead of a costly scene blur.
 
+Actions includes `Skin view`, calling the same SPA callback as the X key: beside,
+skin only, Xray and robot only. Entry starts XR in an aligned view with matching UI
+state; exit restores the saved desktop view. Choosing beside inside XR deliberately
+shows a separate avatar with no physics, while the robot retains its collision shapes.
+
 Two directories under `src/core/` are viewer-only, outside any MDP, and neither reaches Python, the manifest or the `.swn` document:
 
 - `interaction/`: the pointer's view, pull, push and grab modes behind one `InteractionManager`, the only writer of `xfrc_applied`, and `pick.ts`, the `mj_ray` behind `engine.pick`. While the loop is halted, every mode but View reports unavailable (`unavailableReason`) and its presses go to the camera: each acts through the physics step, so a drag would draw an arrow and move nothing.

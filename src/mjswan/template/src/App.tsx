@@ -12,7 +12,7 @@ import type { MdpHandlers } from './ControlPanel/MdpSection';
 import { TeleopHud } from './teleop/TeleopHud';
 import { useKeyboardTeleop } from './teleop/keyboardTeleop';
 import { isEditableElement } from './teleop/keys';
-import { nextSkinView } from './teleop/skinView';
+import { nextSkinView, type SkinView } from './teleop/skinView';
 import { installXrTeleop } from './teleop/xrTeleop';
 import {
   applyUrlState,
@@ -121,6 +121,8 @@ function AppContent() {
   const xrWasActive = useRef(false);
   const xrPreviousHands = useRef(false);
   const xrHandDefaultApplied = useRef(false);
+  const xrDesktopSkin = useRef<SkinView | null>(null);
+  const xrCycleSkin = useRef<() => void>(() => {});
   const teleop = useKeyboardTeleop(
     engineRef,
     engineState?.commands ?? NO_COMMANDS,
@@ -218,7 +220,8 @@ function AppContent() {
         return;
       }
       engineRef.current = engine;
-      removeXrTeleop = installXrTeleop(engine, () => xrProjectRef.current, () => referenceActive.current);
+      removeXrTeleop = installXrTeleop(engine, () => xrProjectRef.current, () => referenceActive.current,
+        () => xrCycleSkin.current());
       engine.subscribe(setEngineState);
       // Set once: the engine keeps it across scene and policy loads.
       engine.debugVis.setEnabled(debugVisEnabled);
@@ -515,14 +518,6 @@ function AppContent() {
       engineRef.current?.xr.setHandTracking(true);
     }
   }, [vrAvailable, xrHandsAvailable]);
-  useEffect(() => {
-    if (xrWasActive.current === xrActive) return;
-    xrWasActive.current = xrActive;
-    // The desktop's side-by-side avatar has no collider. Put its skin on the robot in XR.
-    if (skinEnabled && skinName) handleSkinChange(skinName, xrActive ? false : viewRef.current.beside);
-    if (!xrActive) engineRef.current?.xr.setHandTracking(xrPreviousHands.current);
-  }, [xrActive, handleSkinChange, skinEnabled, skinName]);
-
   const setSkinView = useCallback((enabled: boolean, beside: boolean, through: boolean) => {
     const previous = viewRef.current;
     viewRef.current = { enabled, beside, xray: through };
@@ -538,18 +533,40 @@ function AppContent() {
     else engineRef.current?.debugVis.set(XRAY_SWITCH, through);
   }, [debugVisEnabled, handleSkinChange, sceneEntry, skinName]);
 
+  const cycleSkinView = useCallback(() => {
+    if (!sceneEntry?.skins.length) return;
+    const next = nextSkinView(viewRef.current);
+    setSkinView(next.enabled, next.beside, next.xray);
+  }, [sceneEntry, setSkinView]);
+  xrCycleSkin.current = cycleSkinView;
+
+  useEffect(() => {
+    if (xrWasActive.current === xrActive) return;
+    xrWasActive.current = xrActive;
+    if (xrActive) {
+      xrDesktopSkin.current = { ...viewRef.current };
+      // Keep the XR view state consistent with the skin's physical alignment.
+      const view = viewRef.current;
+      if (view.enabled && view.beside) setSkinView(true, false, view.xray);
+    } else {
+      const view = xrDesktopSkin.current;
+      xrDesktopSkin.current = null;
+      if (view) setSkinView(view.enabled, view.beside, view.xray);
+      engineRef.current?.xr.setHandTracking(xrPreviousHands.current);
+    }
+  }, [xrActive, setSkinView]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'KeyX' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !sceneEntry?.skins.length) return;
       const target = event.target instanceof Element ? event.target : document.activeElement;
       if (isEditableElement(target) && !(target instanceof HTMLInputElement && target.type === 'checkbox')) return;
       event.preventDefault();
-      const next = nextSkinView(viewRef.current);
-      setSkinView(next.enabled, next.beside, next.xray);
+      cycleSkinView();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sceneEntry, setSkinView]);
+  }, [sceneEntry, cycleSkinView]);
 
   const handleDebugVisChange = useCallback((id: string, enabled: boolean) => {
     if (id === XRAY_SWITCH) {
