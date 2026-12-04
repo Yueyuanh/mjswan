@@ -77,8 +77,10 @@ const pilot = new observations.GateReference(runner, {name: 'GateReference', dow
 requested = 0; ctx.mjData.time = 0;
 obs = pilot.compute(standing);
 assert.equal(obs.length, 65);
+assert.equal(obs[1], 1, 'stationary down requests must also observe the braking window');
+ctx.mjData.time = .6; obs = pilot.compute(standing);
 assert.ok(Math.abs(obs[1] - (1 - 1 / 199)) < 1e-6);
-for (let i = 1; i < 199; i++) {ctx.mjData.time = i * .02; obs = pilot.compute(standing);}
+for (let i = 1; i < 199; i++) {ctx.mjData.time = .6 + i * .02; obs = pilot.compute(standing);}
 assert.ok(obs[1] < 1e-6); assert.equal(obs[3], 0);
 console.log('V038: stand capture, release, reset and native-duration gate phase passed');
 

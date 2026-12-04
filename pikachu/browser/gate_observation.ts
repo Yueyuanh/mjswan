@@ -111,7 +111,7 @@ export class GateReference extends ObservationBase {
     const requested = context.commandManager?.getCommand('posture');
     this.target = requested && requested[0] >= 0.5 ? 1 : 0;
     const braking = this.config.pilot
-      ? this.brake.update(time, this.target, this.phase, state, context.commandManager!.getCommand('twist'))
+      ? this.brake.update(time, this.target, this.phase, state)
       : 'ready';
     if (braking === 'cancelled') {
       this.target = 1;
@@ -162,6 +162,7 @@ export class GateReference extends ObservationBase {
     }
     if (new URLSearchParams(window.location.search).has('pikachu_debug')) {
       (window as any).__pikachuGate = { time, phase: this.phase, target: this.target, direction: dir, stage: braking,
+        rootLinVel: Array.from(state.rootLinVel ?? []), rootAngVel: Array.from(state.rootAngVel ?? []),
         rootPos: Array.from(state.rootPos), rootQuat: Array.from(state.rootQuat), frame, observation: Array.from(out) };
     }
     this.first = false; this.cached = out;

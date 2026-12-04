@@ -13,12 +13,14 @@
 Posture transitions clear held drive keys and ignore repeated keydown events; after
 the transition a fresh press is required to move again. XR held actions also release
 when the gate becomes busy. The host's V038 `GateReference` brakes under the full
-biped actor before starting a moving-to-crawl transition. It holds phase at one and
+biped actor before starting a biped-to-crawl transition. It holds phase at one and
 direction at zero, requiring horizontal speed at most 0.06 m/s, angular speed at most
 0.2 rad/s and upright tilt within 20 degrees for 0.3 s, with at least 0.6 s braking
 to allow the native stand-hold anchor to capture. A five-second timeout cancels to
-biped. `GateTwist` shares per-runner busy state so later slider writes cannot reach
-the actor during braking or transition. V0375 and idle up/down phase timing remain
+biped. Every down request observes the stability window, including a stationary
+entry, and invalid or unnormalized root quaternions keep the brake engaged.
+`GateTwist` shares per-runner busy state so later slider writes cannot reach
+the actor during braking or transition. V0375 and the up/down clip timing remain
 unchanged. The sidebar shows braking and retains cancellation notices until another
 request or reset. These controls do not change ONNX weights or transition clip speed.
 - Reads `manifest.json` to discover projects / scenes / MDPs / policies at runtime; `?project=` / `?scene=` / `?policy=` / `?skin=` take ids (`sanitizeName` = `name2id`, pinned by a shared case table: [document.md](document.md)).

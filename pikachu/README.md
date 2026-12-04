@@ -60,16 +60,18 @@ The four original actor files, checkpoints, native reports and checksums are rec
 in `models/v038_pilot/manifest.json` and [gate/v038_pilot.json](gate/v038_pilot.json).
 ONNX files stay local and are copied into the static build.
 
-The local V038 browser brake preview holds the full biped actor while a moving
-robot stops, then starts the down clip after measured motion remains low. It
+The V038 browser brake holds the full biped actor while the robot stops,
+then starts the down clip after measured motion remains low. Every down request
+observes the stability window, including stationary entry. It
 cancels after five seconds if the robot does not settle. The sidebar shows the
 braking stage, and held direction keys must be released and pressed again after
-a posture switch. This keeps `endpoint_mix=0.5`, the idle up/down timing and the
-existing ONNX files. Local diagnostic evidence and its limits are recorded under
-`browser_brake_preview` in `gate/v038_pilot.json`; this control change has not been
-published or qualified through native sim2sim.
+a posture switch. This keeps `endpoint_mix=0.5`, the clip playback speed and the
+existing ONNX files. Current validation and publication evidence is recorded in
+[the braking release record](doc/gate_braking_publication_20261204.md).
+The earlier local preview evidence remains under `browser_brake_preview` in
+`gate/v038_pilot.json`.
 
-This is a user-requested **local pilot preview**, not a stable release. Native tests
+This is a user-requested **pilot simulation preview**. Native tests
 completed eight scenarios and passed six: biped hold, crawl forward and down-cycle
 passed in both consumers. The state-machine up-cycle failed the following walking
 command, and the gate up-cycle lost upright posture. These failures are retained.
