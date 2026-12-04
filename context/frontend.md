@@ -104,6 +104,11 @@ children would overflow the glass border and add a horizontal scrollbar. The 24 
 panel is clamped to viewport margins. Scroll height is measured after the header and
 applied in CSS pixels so Mantine's root-font scaling does not shrink it a second time.
 
+When the host HTML supplies a `mjswan-build-date` meta tag, the sidebar shows its
+timestamp above Reset, formatted in Asia/Shanghai with seconds and an explicit
+UTC+8 label. The Pikachu site stamps this tag for each complete site build, even
+when the frontend bundle is reused; loading or refreshing a page preserves it.
+
 ### Frosted glass UI style
 
 The UI uses Apple-inspired frosted glass: floating translucent surfaces, a cool

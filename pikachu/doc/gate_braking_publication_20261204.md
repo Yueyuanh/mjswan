@@ -119,3 +119,31 @@ new braking notice on that old release. This is retained as an unsuccessful live
 verification and is not counted among the passing local UI tests. The local
 Cloudflare CLI had no authenticated account. Device login was requested so direct
 deployment and a fresh live verification can continue.
+
+## Build-date follow-up
+
+The user requested a fresh Cloudflare login and a build date near the bottom of
+the sidebar, then specified that the date must be above Reset. Source
+`base_commit` for this follow-up is `38b6bbbb`. The workspace mjlab HEAD remains
+`513e1beb17c9c9c8210d5384100a80c956e6e1e2`. Re-read workspace AGENTS, CONVENTIONS,
+`spec/agent-defaults.md`, the commit/push sections of `spec/git-management.md`,
+the scope of `spec/viewer-appearance.md`, mjswan AGENTS, and `context/frontend.md`,
+`build.md`, `ci.md`. No training or robot control was changed in this follow-up.
+
+`pikachu.browser.main.build` stamps each complete site build with a UTC ISO date
+in the host HTML. The shared sidebar reads that tag and displays the build date
+above Reset in Asia/Shanghai, including seconds and the UTC+8 label. This stamp
+updates when the site is built, including with a reused frontend, and stays fixed
+on page reload. The final local build is `2026-12-04T10:40:35+00:00`, shown as
+`Build date: 2026-12-04 18:40:35 (UTC+8)`.
+
+Scoped Python Ruff and format checks, TypeScript checking, ESLint and
+`git diff --check` passed. A real Chrome page configured for America/Los_Angeles
+confirmed the Shanghai display, position before the final Reset button, unchanged
+date after reload, and a 600 px viewport without date overflow. Desktop and narrow
+screenshots were inspected locally. The rebuilt page's walking-to-crawl and biped
+return regression passed with 1.06 s braking and no browser errors.
+
+Cloudflare device login succeeded after the user completed it. The existing
+`mjswan` Worker was confirmed through its deployment list. The final source/site
+commits and direct deployment result are recorded after publication below.

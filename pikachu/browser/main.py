@@ -8,6 +8,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Sequence
 
@@ -172,6 +173,14 @@ def build(
     data = json.loads(manifest.read_text())
     data["plugins"] = f"assets/{versioned.name}"
     manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    index = output / "index.html"
+    built_at = datetime.now(UTC).isoformat(timespec="seconds")
+    index.write_text(
+        index.read_text().replace(
+            "</head>",
+            f'<meta name="mjswan-build-date" content="{built_at}" />\n  </head>',
+        )
+    )
     return app
 
 

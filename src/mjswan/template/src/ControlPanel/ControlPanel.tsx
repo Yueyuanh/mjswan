@@ -384,6 +384,17 @@ function ControlPanel(props: ControlPanelProps) {
   const [splatSearchValue, setSplatSearchValue] = useState('');
   const [splatUrlError, setSplatUrlError] = useState<string | null>(null);
   const [customSplatActive, setCustomSplatActive] = useState(false);
+  const [buildDate] = useState(() => {
+    const timestamp = document.querySelector<HTMLMetaElement>('meta[name="mjswan-build-date"]')?.content;
+    if (!timestamp) return null;
+    return {
+      timestamp,
+      label: new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+      }).format(new Date(timestamp)),
+    };
+  });
 
   const handleSplatKeyDown = useCallback(async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || !onSplatUrlLoad) return;
@@ -944,7 +955,12 @@ function ControlPanel(props: ControlPanelProps) {
             />
           )}
 
-          {/* Reset Button - always at bottom */}
+          {buildDate && (
+            <Text component="time" dateTime={buildDate.timestamp} data-testid="build-date"
+              size="xs" c="dimmed" ta="center" px="xs" pb="xs">
+              Build date: {buildDate.label} (UTC+8)
+            </Text>
+          )}
           <Divider mb="xs" mx="xs" />
           <Box px="xs" pb="xs">
             <Button
