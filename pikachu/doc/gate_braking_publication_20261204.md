@@ -147,3 +147,22 @@ return regression passed with 1.06 s braking and no browser errors.
 Cloudflare device login succeeded after the user completed it. The existing
 `mjswan` Worker was confirmed through its deployment list. The final source/site
 commits and direct deployment result are recorded after publication below.
+
+## Final publication
+
+- Source implementation: `88ffb57f`; static release: `e06392df` on `gh/pikachu_site`.
+  Both branches were pushed and confirmed through a remote branch read.
+- The final committed site passed the ordinary-clone upload scanner, 58 asset
+  references and fresh Chromium startup, with 111 uploadable assets. The user-directed
+  checksum omission is retained in the local publication report.
+- Direct `wrangler deploy` to the existing `mjswan` Worker succeeded, preserving
+  environment variables. It uploaded 15 changed assets and reused 96 existing assets.
+  Cloudflare version: `36001751-7571-47fd-a96c-559b4b06d6cd`.
+- The production URL `https://pikachu.robotics2202.xyz/` returned the expected
+  frontend and HTML build stamp. A fresh production browser confirmed the date
+  `2026-12-04 18:40:35 (UTC+8)` above Reset, unchanged on reload, and fitting the
+  600 px viewport, with no page errors.
+- The production walking-to-crawl browser regression passed, including the braking
+  notice, release/repress handling, return to biped and persistent cancellation
+  notice. Observed braking was 0.94 s and no browser errors were recorded. This
+  completes the live verification that had been blocked on the previous release.
