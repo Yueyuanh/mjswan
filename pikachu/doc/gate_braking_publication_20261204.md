@@ -102,4 +102,20 @@ random disturbances and physical-headset validation remain outside this release.
 
 ## Publication
 
-Source and site commits and the fresh live-site result will be recorded after publication.
+Source implementation `099b32d2` and static release `93e34d8f` were pushed to
+GitHub branches `pikachu_site` and `gh/pikachu_site`. A remote branch read confirmed
+both commits. HTTPS had no stored push credentials; the existing GitHub SSH login
+was used without changing the configured remote URL.
+
+The committed static release passed the ordinary-clone publication check: 111
+uploadable assets, 58 required references, largest asset 13,961,845 bytes, and the
+expected plugin loaded with HTTP 200 and JavaScript MIME in a fresh browser. The
+report names release commit `93e34d8f838533d3a4d7c95879f8eede8184320e` and explicitly
+records the user-directed checksum omission.
+
+The live host initially remained on the previous plugin after the Git push; the
+new plugin URL returned 404. The first live braking test timed out waiting for the
+new braking notice on that old release. This is retained as an unsuccessful live
+verification and is not counted among the passing local UI tests. The local
+Cloudflare CLI had no authenticated account. Device login was requested so direct
+deployment and a fresh live verification can continue.
