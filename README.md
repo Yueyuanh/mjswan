@@ -2,7 +2,7 @@
 
 Browser-based Pikachu robot simulation with WebXR hand interaction for Apple Vision Pro.
 
-[Open Pikachu XR](https://yueyuanh.github.io/Pikachu_XR/)
+[Open Pikachu XR](https://yueyuanh.github.io/pikachu_xr/)
 
 This repository publishes the static site from the root of `gh/pikachu_xr`.
 The site includes biped and quadruped locomotion, a collapsible left-hand menu,
