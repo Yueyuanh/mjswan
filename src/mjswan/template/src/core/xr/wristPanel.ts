@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { radialHit, type PanelHit, type XrPanelConfig } from './panel';
+import { paintPokeball } from './pokeball';
+import { handBackPose } from './wristPose';
 
 const RADIUS = 0.18;
 const LAUNCH_RADIUS = 0.045;
 
-/** A left-wrist menu, with direct right-finger touch and visionOS transient input. */
+/** A collapsible left-hand-back menu, operated by the right hand. */
 export class WristPanel {
   readonly root = new THREE.Group();
   private config: XrPanelConfig | null = null;
@@ -74,10 +76,10 @@ export class WristPanel {
     for (const hand of hands) {
       const connected = (event: { data: XRInputSource }) => this.sources.set(hand, event.data);
       const disconnected = () => {
-        const side = this.sources.get(hand)?.handedness;
+        const wasLeft = this.sources.get(hand)?.handedness === 'left';
         this.sources.delete(hand);
-        if (side === 'left') this.suspend();
-        else { this.release(); this.near = this.poking = this.touchArmed = false; }
+        this.release(); this.near = this.poking = this.touchArmed = false;
+        if (wasLeft) this.suspend();
       };
       hand.addEventListener('connected', connected);
       hand.addEventListener('disconnected', disconnected);
@@ -127,10 +129,22 @@ export class WristPanel {
 
   update(frame?: XRFrame, now = performance.now()): void {
     const left = this.hand('left');
-    const wrist = left?.joints['wrist'];
-    if (!this.config || !this.session || this.session.visibilityState !== 'visible' || left?.visible === false || !wrist?.visible) {
+    const wrist = left?.joints.wrist;
+    const index = left?.joints['index-finger-phalanx-proximal'];
+    const pinky = left?.joints['pinky-finger-phalanx-proximal'];
+    if (!this.config || !this.session || this.session.visibilityState !== 'visible' ||
+      left?.visible === false || !wrist?.visible || !index?.visible || !pinky?.visible) {
       this.suspend();
       return;
+    }
+    this.camera.getWorldPosition(this.head);
+    const pose = handBackPose('left', wrist.getWorldPosition(new THREE.Vector3()),
+      index.getWorldPosition(new THREE.Vector3()), pinky.getWorldPosition(new THREE.Vector3()), this.head);
+    if (!pose || pose.facing < (this.ready ? 0.2 : 0.35)) {
+      if (pose && (this.open || this.guide.visible)) {
+        this.open = false; this.guide.visible = false; this.paint();
+      }
+      this.suspend(); return;
     }
     const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
     this.lastTime = now;
@@ -140,18 +154,17 @@ export class WristPanel {
       this.root.quaternion.premultiply(this.rigRotation.setFromRotationMatrix(this.matrix));
     }
     this.previousRigInverse.copy(this.rig.matrixWorld).invert();
-    wrist.getWorldPosition(this.target.position);
-    this.target.position.y += 0.07;
+    this.target.position.copy(pose.position);
+    this.target.quaternion.copy(pose.quaternion);
     if (this.initialOpenPending) {
       this.initialOpenPending = false;
       this.open = true;
       this.guide.visible = Boolean(this.config.guide?.length);
       this.paint();
     }
-    this.camera.getWorldPosition(this.head);
-    this.target.lookAt(this.head);
-    // Keep the target still under the finger. A deliberate wrist move releases it.
-    const movedAway = this.root.position.distanceTo(this.target.position) > 0.2;
+    // Freeze small hand motions during input; deliberate hand movement releases controls.
+    const movedAway = this.root.position.distanceTo(this.target.position) > 0.2 ||
+      this.root.quaternion.angleTo(this.target.quaternion) > 0.6;
     if (this.ready && movedAway) {
       this.release();
       this.near = this.poking = this.touchArmed = false;
@@ -169,6 +182,11 @@ export class WristPanel {
     this.root.visible = true;
     this.ready = true;
 
+    const right = this.hand('right');
+    if (right?.visible === false) {
+      this.release(); this.near = this.poking = this.touchArmed = false;
+      return;
+    }
     if (this.source) {
       // A disappearing transient source must release a held drive button.
       const hit = frame ? this.rayHit(frame, this.source) : null;
@@ -176,9 +194,8 @@ export class WristPanel {
       else this.advanceHold(now);
       return;
     }
-    const right = this.hand('right');
     const tip = right?.joints['index-finger-tip'];
-    if (right?.visible === false || !tip?.visible) {
+    if (!tip?.visible) {
       this.near = false;
       this.poking = false;
       this.touchArmed = false;
@@ -193,7 +210,7 @@ export class WristPanel {
     if (this.local.z >= 0.04) this.touchArmed = true;
     else if (this.local.z < -0.018) this.touchArmed = false;
     const touching = hit !== null && this.local.z >= -0.008 && this.local.z < 0.018;
-    if (!this.poking && this.touchArmed && touching && (this.open || this.lookingAtWrist())) {
+    if (!this.poking && this.touchArmed && touching && (this.open || this.lookingAtPanel())) {
       this.poking = true;
       this.touchArmed = false;
       this.press(hit);
@@ -210,7 +227,7 @@ export class WristPanel {
     return this.hands.find((hand) => this.sources.get(hand)?.handedness === side);
   }
 
-  private lookingAtWrist(): boolean {
+  private lookingAtPanel(): boolean {
     this.camera.getWorldDirection(this.direction);
     return this.direction.dot(this.point.copy(this.root.position).sub(this.head).normalize()) > 0.7;
   }
@@ -267,6 +284,9 @@ export class WristPanel {
   };
 
   private onSourcesChange = (event: XRInputSourcesChangeEvent): void => {
+    const left = this.hand('left');
+    const anchor = left && this.sources.get(left);
+    if (anchor && [...event.removed].includes(anchor)) { this.suspend(); return; }
     if (this.source && [...event.removed].includes(this.source)) this.release();
   };
 
@@ -282,10 +302,8 @@ export class WristPanel {
     } else if (hit === 'close') {
       this.open = false;
       this.guide.visible = false;
-      this.config?.onAction('stop', true);
     } else if (hit === 'page') {
       this.page = (this.page + 1) % this.config!.pages.length;
-      this.config?.onAction('stop', true);
     } else {
       const button = typeof hit === 'number' ? this.config?.pages[this.page]?.buttons[hit] : null;
       const action = hit === 'stop' ? 'stop' : button?.id;
@@ -343,50 +361,7 @@ export class WristPanel {
   private paint(): void {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, 1024, 1024);
-    ctx.save();
-    ctx.translate(512, 512);
-    const glass = ctx.createLinearGradient(-380, -512, 380, 512);
-    glass.addColorStop(0, 'rgba(228, 243, 255, 0.48)');
-    glass.addColorStop(0.4, 'rgba(65, 89, 116, 0.48)');
-    glass.addColorStop(1, 'rgba(30, 48, 70, 0.64)');
-    ctx.fillStyle = glass;
-    ctx.beginPath(); ctx.arc(0, 0, 502, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(239, 249, 255, 0.7)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, 502, 0, Math.PI * 2); ctx.stroke();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff'; ctx.font = '500 112px system-ui, sans-serif';
-    ctx.shadowColor = 'rgba(13, 27, 44, 0.35)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
-    if (!this.open) {
-      ctx.fillText('OPEN', 0, 0);
-    } else {
-      for (let i = 0; i < 8; i++) {
-        const angle = i * Math.PI / 4 - Math.PI / 2;
-        const button = this.config?.pages[this.page]?.buttons[i];
-        ctx.beginPath();
-        ctx.arc(0, 0, 495, angle - Math.PI / 8 + 0.012, angle + Math.PI / 8 - 0.012);
-        ctx.arc(0, 0, 318, angle + Math.PI / 8 - 0.012, angle - Math.PI / 8 + 0.012, true);
-        ctx.closePath();
-        ctx.fillStyle = button?.id === this.action ? 'rgba(73, 171, 255, 0.62)' : 'rgba(236, 246, 255, 0.13)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(241, 248, 255, 0.18)'; ctx.lineWidth = 2; ctx.stroke();
-        if (this.selected === i && this.holdProgress > 0) {
-          ctx.strokeStyle = '#b5e2ff'; ctx.lineWidth = 12;
-          ctx.beginPath();
-          ctx.arc(0, 0, 485, angle - Math.PI / 8, angle - Math.PI / 8 + Math.PI / 4 * this.holdProgress);
-          ctx.stroke();
-        }
-        ctx.fillStyle = button ? '#ffffff' : '#72818d';
-        ctx.font = '500 43px system-ui, sans-serif';
-        ctx.fillText(button?.label ?? '', Math.cos(angle) * 403, Math.sin(angle) * 403, 250);
-      }
-      ctx.fillStyle = 'rgba(242, 249, 255, 0.12)';
-      ctx.beginPath(); ctx.arc(0, 0, 103, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffb5b8'; ctx.font = '400 110px system-ui, sans-serif'; ctx.fillText('×', 0, -4);
-      ctx.fillStyle = '#dbf1ff'; ctx.font = '600 43px system-ui, sans-serif';
-      ctx.fillText(`${this.config?.pages[this.page]?.label ?? ''} >`, 0, -215, 350);
-      ctx.fillStyle = '#ffe2b6'; ctx.fillText('STOP', 0, 215);
-    }
-    ctx.restore();
+    paintPokeball(ctx, this.config?.pages[this.page], this.open, this.action, this.selected, this.holdProgress);
     this.texture.needsUpdate = true;
   }
 
@@ -403,8 +378,10 @@ export class WristPanel {
     ctx.fillStyle = '#e5f5ff'; ctx.font = '600 52px system-ui, "PingFang SC", sans-serif';
     ctx.fillText('VR 新手教程', 48, 76);
     ctx.fillStyle = '#ffffff'; ctx.font = '400 34px system-ui, "PingFang SC", sans-serif';
-    for (const [i, line] of (this.config?.guide ?? []).slice(0, 7).entries()) {
-      ctx.fillText(`${i + 1}. ${line}`, 48, 145 + i * 68, 1184);
+    const lines = (this.config?.guide ?? []).slice(0, 12);
+    const spacing = Math.min(68, 480 / Math.max(1, lines.length - 1));
+    for (const [i, line] of lines.entries()) {
+      ctx.fillText(`${i + 1}. ${line}`, 48, 145 + i * spacing, 1184);
     }
     ctx.fillStyle = '#e0f1ff'; ctx.font = '500 36px system-ui, "PingFang SC", sans-serif';
     ctx.fillText('轻触卡片，或看着它捏合，即可收起教程。', 48, 665, 1184);

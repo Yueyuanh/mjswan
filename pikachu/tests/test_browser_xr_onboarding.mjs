@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 960 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
@@ -21,7 +21,8 @@ try {
   await page.goto(`${base}?pikachu_debug=1`);
   const guide = page.getByRole('dialog', { name: 'VR 新手教程' });
   await guide.waitFor({ timeout: 90000 });
-  assert.match(await guide.innerText(), /抬起左手/);
+  const content = await guide.innerText();
+  for (const phrase of ['左手手背', '拇指碰中指', '拇指碰小指', '拇指碰无名指', '翻回来恢复成小球']) assert.ok(content.includes(phrase), phrase);
   await page.waitForFunction(() => window.__pikachuGate?.time > 1, undefined, { timeout: 90000 });
   await page.screenshot({ path: '/tmp/pikachu-xr-onboarding.png' });
   await guide.getByRole('button', { name: '我明白了', exact: true }).click();

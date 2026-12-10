@@ -5,10 +5,10 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => (window as any).__wristLab?.panel.root.visible);
 });
 
-test('tracking loss releases movement and preserves the open size and tutorial', async ({ page }) => {
+test('right tracking loss releases movement while the left-hand menu stays visible', async ({ page }) => {
   const result = await page.evaluate(() => {
     const lab = (window as any).__wristLab;
-    const { panel, renderer, left, right, tip, start } = lab;
+    const { panel, renderer, right, tip, start } = lab;
     renderer.setAnimationLoop(null);
     (document.querySelector('#guide') as HTMLInputElement).checked = true;
     start();
@@ -19,9 +19,9 @@ test('tracking loss releases movement and preserves the open size and tutorial',
       tip.updateMatrixWorld(); panel.update();
     };
     place(0.07); place(0);
-    left.visible = false; panel.update();
+    right.visible = false; panel.update();
     const lost = { visible: panel.root.visible, last: lab.calls.at(-1) };
-    left.visible = true; panel.update();
+    right.visible = true; panel.update();
     const recovered = { open: panel.open, radius: panel.mesh.scale.x, guide: panel.guide.visible };
     place(0.07); place(0);
     right.dispatchEvent({ type: 'disconnected' });
@@ -29,12 +29,12 @@ test('tracking loss releases movement and preserves the open size and tutorial',
     return { radius, lost, recovered, afterRightLoss: { open: panel.open, visible: panel.root.visible, last: lab.calls.at(-1) } };
   });
   expect(result.radius).toBe(0.18);
-  expect(result.lost).toEqual({ visible: false, last: ['forward', false] });
+  expect(result.lost).toEqual({ visible: true, last: ['forward', false] });
   expect(result.recovered).toEqual({ open: true, radius: 0.18, guide: true });
   expect(result.afterRightLoss).toEqual({ open: true, visible: true, last: ['forward', false] });
 });
 
-test('filters wrist jitter and fixes the target during touch while following virtual locomotion', async ({ page }) => {
+test('smooths wrist noise and freezes the menu during touch while following the observer rig', async ({ page }) => {
   const result = await page.evaluate(() => {
     const { panel, renderer, wrist, tip, start } = (window as any).__wristLab;
     renderer.setAnimationLoop(null);
@@ -71,14 +71,14 @@ test('filters wrist jitter and fixes the target during touch while following vir
 
 test('a finger appearing in the plane or coming from behind cannot press a button', async ({ page }) => {
   const result = await page.evaluate(() => {
-    const { panel, renderer, left, tip, calls } = (window as any).__wristLab;
+    const { panel, renderer, right, tip, calls } = (window as any).__wristLab;
     renderer.setAnimationLoop(null);
-    left.visible = false; panel.update();
+    right.visible = false; panel.update();
     const place = (z: number) => {
       tip.position.set(0, 0.144, z).applyMatrix4(panel.root.matrixWorld);
       tip.updateMatrixWorld(); panel.update();
     };
-    left.visible = true;
+    right.visible = true;
     place(0);
     const appearing = [...calls];
     place(-0.07); place(0);
@@ -97,7 +97,7 @@ test('a finger appearing in the plane or coming from behind cannot press a butto
 test('Exit requires a continuous one-second hold and tracking loss cancels it', async ({ page }) => {
   const result = await page.evaluate(() => {
     const lab = (window as any).__wristLab;
-    const { panel, renderer, source, session, left } = lab;
+    const { panel, renderer, source, session, right } = lab;
     renderer.setAnimationLoop(null);
     const placeRay = (x: number, y: number, type: string) => {
       const pose = panel.root.matrixWorld.clone();
@@ -115,8 +115,8 @@ test('Exit requires a continuous one-second hold and tracking loss cancels it', 
     panel.update(frame, started + 1500);
     const short = lab.calls.filter(([id, pressed]: [string, boolean]) => id === 'exit' && pressed).length;
     frame = placeRay(0, -0.144, 'selectstart');
-    left.visible = false; panel.update(frame, panel.holdStarted + 600);
-    left.visible = true; panel.update(frame, performance.now());
+    right.visible = false; panel.update(frame, panel.holdStarted + 600);
+    right.visible = true; panel.update(frame, performance.now());
     panel.update(frame, performance.now() + 2000);
     const lost = lab.calls.filter(([id, pressed]: [string, boolean]) => id === 'exit' && pressed).length;
     frame = placeRay(0, -0.144, 'selectstart');
@@ -147,10 +147,60 @@ test('desktop mouse operates both touch and transient-pointer previews', async (
   }
   await page.locator('#jitter').check();
   await page.locator('#lose-left').click();
-  await expect.poll(() => page.evaluate(() => (window as any).__wristLab.panel.root.visible)).toBe(false);
+  await expect.poll(() => page.evaluate(() => (window as any).__wristLab.left.visible)).toBe(false);
+  expect(await page.evaluate(() => (window as any).__wristLab.panel.root.visible)).toBe(false);
+  await expect.poll(() => page.evaluate(() => (window as any).__wristLab.left.visible)).toBe(true);
   await expect.poll(() => page.evaluate(() => (window as any).__wristLab.panel.root.visible)).toBe(true);
   await page.screenshot({ path: '/tmp/pikachu-wrist-lab.png' });
   expect(errors).toEqual([]);
+});
+
+test('palm facing the viewer and left tracking loss hide the menu and release driving', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const { panel, renderer, wrist, left, tip, calls } = (window as any).__wristLab;
+    renderer.setAnimationLoop(null);
+    const place = (z: number) => {
+      tip.position.set(0, 0.144, z).applyMatrix4(panel.root.matrixWorld);
+      tip.updateMatrixWorld(); panel.update();
+    };
+    place(0.07); place(0);
+    wrist.rotation.y = Math.PI; wrist.updateMatrixWorld(true); panel.update();
+    const palm = { visible: panel.root.visible, last: calls.at(-1) };
+    wrist.rotation.y = 0; wrist.updateMatrixWorld(true); panel.update();
+    const restored = { visible: panel.root.visible, open: panel.open, radius: panel.mesh.scale.x };
+    panel.press('close'); panel.update();
+    left.visible = false; panel.update();
+    wrist.rotation.y = Math.PI; wrist.updateMatrixWorld(true);
+    left.visible = true; panel.update();
+    wrist.rotation.y = 0; wrist.updateMatrixWorld(true); panel.update();
+    const recoveredFolded = !panel.open && panel.mesh.scale.x === 0.045;
+    panel.press('close'); panel.update();
+    place(0.07); place(0);
+    left.visible = false; panel.update();
+    const lost = { visible: panel.root.visible, last: calls.at(-1) };
+    return { palm, restored, recoveredFolded, lost };
+  });
+  expect(result.palm).toEqual({ visible: false, last: ['forward', false] });
+  expect(result.restored).toEqual({ visible: true, open: false, radius: 0.045 });
+  expect(result.recoveredFolded).toBe(true);
+  expect(result.lost).toEqual({ visible: false, last: ['forward', false] });
+});
+
+test('head movement leaves the menu on the hand and hand movement moves it', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const { panel, renderer, wrist, camera } = (window as any).__wristLab;
+    renderer.setAnimationLoop(null);
+    const original = panel.root.position.clone();
+    camera.position.x += 0.2; camera.updateMatrixWorld(true);
+    panel.update(undefined, performance.now() + 100);
+    const headDrift = panel.root.position.distanceTo(original);
+    wrist.position.x -= 0.1; wrist.updateMatrixWorld(true);
+    let now = performance.now() + 100;
+    for (let i = 0; i < 30; i++) panel.update(undefined, now += 16);
+    return { headDrift, handTravel: panel.root.position.x - original.x };
+  });
+  expect(result.headDrift).toBeLessThan(0.00001);
+  expect(result.handTravel).toBeCloseTo(-0.1, 2);
 });
 
 for (const mode of ['pinch', 'touch']) {

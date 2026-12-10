@@ -62,3 +62,23 @@ def test_refuses_git_metadata_in_build(release):
     with pytest.raises(ValueError, match="Git metadata"):
         build_release.prepare(source, checkout)
     assert (checkout / "old.js").exists()
+
+
+def test_refuses_wrong_release_branch(release):
+    source, checkout = release
+    with pytest.raises(ValueError, match="Expected gh/pikachu_xr"):
+        build_release.prepare(source, checkout, "gh/pikachu_xr")
+    assert (checkout / "old.js").exists()
+
+
+def test_prepares_separate_xr_worktree(release):
+    source, repo = release
+    subprocess.run(["git", "branch", "gh/pikachu_xr"], cwd=repo, check=True)
+    checkout = repo.parent / "xr_release"
+    build_release.prepare(source, checkout, "gh/pikachu_xr")
+    branch = subprocess.check_output(
+        ["git", "branch", "--show-current"], cwd=checkout, text=True
+    ).strip()
+    assert branch == "gh/pikachu_xr"
+    assert (checkout / "index.html").read_text() == "new build\n"
+    assert (repo / "old.js").read_text() == "old build\n"

@@ -4,7 +4,7 @@ export type BrakeState = {
   rootQuat?: ArrayLike<number>;
 };
 
-/** Finish stopping under the biped actor before giving control to the down actor. */
+/** Finish stopping under the steady actor before giving control to a transition actor. */
 export class GateBrake {
   private started: number | null = null;
   private stableSince: number | null = null;
@@ -17,8 +17,9 @@ export class GateBrake {
     const measured = linear && angular && quat && quat.length === 4 &&
       [linear[0], linear[1], angular[0], angular[1], angular[2], ...Array.from(quat)].every(Number.isFinite) &&
       Math.abs(Math.hypot(...Array.from(quat)) - 1) < 0.05;
-    const stable = Boolean(measured && Math.hypot(linear![0], linear![1]) <= 0.06 &&
-      Math.hypot(angular![0], angular![1], angular![2]) <= 0.2 &&
+    const linSpeed = measured ? Math.hypot(linear![0], linear![1]) : Infinity;
+    const angSpeed = measured ? Math.hypot(angular![0], angular![1], angular![2]) : Infinity;
+    const stable = Boolean(measured && linSpeed <= 0.06 && angSpeed <= 0.2 &&
       1 - 2 * (quat![1] ** 2 + quat![2] ** 2) >= Math.cos(Math.PI / 9));
     this.started ??= time;
     this.stableSince = stable ? this.stableSince ?? time : null;

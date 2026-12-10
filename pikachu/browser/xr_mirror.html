@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pikachu XR 实时预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a111b;color:#e7eff9;font:15px system-ui,sans-serif}header{padding:20px 28px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #26354a}h1{font-size:20px;margin:0}#status{color:#a7b9cc;margin-left:auto}main{min-height:calc(100vh - 80px);display:grid;place-items:center;padding:24px}.screen{width:min(1100px,100%);position:relative;min-height:60vh;display:grid;place-items:center;border:1px solid #26354a;border-radius:16px;background:#000;overflow:hidden}img{max-width:100%;max-height:80vh;display:block}#waiting{position:absolute;text-align:center;padding:28px;color:#b6c7d9;pointer-events:none}small{display:block;color:#8295ac;margin-top:12px;line-height:1.7}.live{color:#67efb3!important}
+</style>
+<header><h1>Pikachu XR 实时预览</h1><span id="status">等待头显连接</span></header>
+<main><div class="screen"><img id="view" alt="头显虚拟场景实时画面"><div id="waiting">请在 Vision Pro 打开本机的 8443 或 8445 页面。<small>电脑同步机器人、球和场景；进入 XR 后跟随左眼视角。<br>当前预览显示虚拟场景，真实房间透视画面由 visionOS 管理。</small></div></div></main>
+<script>
+const status = document.getElementById('status'), waiting = document.getElementById('waiting');
+let previous = 0, sampled = Date.now();
+const view = document.getElementById('view');
+let frameUrl = '', available = 0, fresh = false;
+async function update() {
+ try {
+  const state = await (await fetch('/watch', {cache:'no-store'})).json();
+  const now = Date.now(), age = state.age === null ? Infinity : state.age * 1000;
+  available = state.sequence;
+  const live = age < 3000;
+  fresh = live;
+  const fps = Math.max(0, (state.sequence - previous) * 1000 / (now - sampled));
+  const source = state.mode === 'xr' ? 'XR 左眼' : '桌面视角';
+  status.textContent = live ? `${source} · 实时 · ${fps.toFixed(1)} fps` : state.sequence ? `${source} · 画面已暂停，请检查头显页面` : '等待头显连接';
+  status.className = live ? 'live' : '';
+  waiting.style.display = state.sequence ? 'none' : '';
+  previous = state.sequence; sampled = now;
+ } catch {status.textContent = '本地预览服务已断开';status.className = '';}
+}
+async function frame() {
+ try {
+  if (available && (fresh || !frameUrl)) {
+   const response = await fetch('/frame', {cache:'no-store'});
+   if (response.status === 200) {
+    const url = URL.createObjectURL(await response.blob());
+    try {
+     await new Promise((resolve, reject) => { view.onload = resolve; view.onerror = reject; view.src = url; });
+    } catch (error) { URL.revokeObjectURL(url); throw error; }
+    if (frameUrl) URL.revokeObjectURL(frameUrl);
+    frameUrl = url;
+   }
+  }
+ } catch { /* The next frame retries after a brief connection interruption. */ }
+ setTimeout(frame,125);
+}
+void update();setInterval(update,1000);
+void frame();
+</script>
+</html>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
+import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import ControlPanel, { motionOptions } from './ControlPanel';
 import { theme } from './AppTheme';
 import { LoadingProvider, useLoading } from './contexts/LoadingContext';
@@ -14,6 +15,12 @@ import { useKeyboardTeleop } from './teleop/keyboardTeleop';
 import { isEditableElement } from './teleop/keys';
 import { nextSkinView, type SkinView } from './teleop/skinView';
 import { installXrTeleop } from './teleop/xrTeleop';
+import { installPokeballFetch } from './teleop/pokeballFetch';
+import { installXrMirror } from './teleop/xrMirror';
+import { installXrSync, type SyncContent } from './teleop/xrSync';
+import { useSkyboxes } from './teleop/useSkyboxes';
+import { useV038Controller } from './teleop/useV038Controller';
+import { V038FloatingHud } from './ControlPanel/FsmSection';
 import {
   applyUrlState,
   DEBUG_PARAM,
@@ -101,6 +108,8 @@ function AppContent() {
   const skinRequestRef = useRef(0);
   const [debugVisEnabled, setDebugVisEnabled] = useState(() => paramFlag(DEBUG_PARAM));
   const [panelVisible, setPanelVisible] = useState(() => paramFlag(PANEL_PARAM));
+  const [showTeleopHud, setShowTeleopHud] = useState(true);
+  const [groundFriction, setGroundFriction] = useState(0.8);
   const [xray, setXray] = useState(() => new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1');
   const viewRef = useRef({ enabled: true, beside: new URLSearchParams(window.location.search).get(XRAY_PARAM) !== '1', xray: new URLSearchParams(window.location.search).get(XRAY_PARAM) === '1' });
   const [engineState, setEngineState] = useState<MjswanEngineState | null>(null);
@@ -118,6 +127,8 @@ function AppContent() {
   const engineRef = useRef<MjswanEngine | null>(null);
   const xrProjectRef = useRef(projectName);
   xrProjectRef.current = projectName;
+  const xrSceneRef = useRef(sceneName);
+  xrSceneRef.current = sceneName;
   const xrWasActive = useRef(false);
   const xrPreviousHands = useRef(false);
   const xrHandDefaultApplied = useRef(false);
@@ -144,6 +155,29 @@ function AppContent() {
   const { showLoading, hideLoading, setLoadingMessage } = useLoading();
 
   const base = import.meta.env.BASE_URL || '/';
+  const liveEngine = engineRef.current;
+  useEffect(() => {
+    if (liveEngine) return installXrMirror(liveEngine);
+  }, [liveEngine]);
+  const hasPikachu = Boolean(catalog?.projects.some((p) => p.id.startsWith('pikachu_')));
+  useEffect(() => {
+    if (!liveEngine || !hasPikachu) return;
+    return installPokeballFetch(liveEngine, () => xrProjectRef.current, () => xrSceneRef.current, () => referenceActive.current, base);
+  }, [liveEngine, hasPikachu, base]);
+  const skybox = useSkyboxes(liveEngine, Boolean(catalog?.projects.some((p) => p.id.startsWith('pikachu_'))), base);
+  const syncContent = useRef<SyncContent>(null!);
+  syncContent.current = { project: sanitizeName(projectName ?? ''),
+    scene: referenceEnabled ? 'reference' : sanitizeName(sceneName ?? ''),
+    skin: skinEnabled && skinName ? sanitizeName(skinName) : null,
+    beside: skinBeside, xray: xray && (engineState?.debugVisEnabled ?? true), skybox: skybox.value };
+  useEffect(() => {
+    if (liveEngine) return installXrSync(liveEngine, () => syncContent.current);
+  }, [liveEngine]);
+  useEffect(() => {
+    if (!liveEngine) return;
+    return installXrTeleop(liveEngine, () => xrProjectRef.current, () => referenceActive.current,
+      () => xrCycleSkin.current(), { options: skybox.options, select: skybox.select });
+  }, [liveEngine, skybox.options, skybox.select]);
 
   const withPlugins = useCallback((input: SceneInput): SceneInput => {
     const plugins = pluginsRef.current;
@@ -202,14 +236,40 @@ function AppContent() {
     [project, sceneName],
   );
 
+  const v038Active = Boolean(
+    project?.id === 'pikachu_v038_pilot' &&
+    sceneEntry?.name === 'Gated posture transition' &&
+    !referenceEnabled,
+  );
+  const v038 = useV038Controller(liveEngine, v038Active, base);
+
+  const handleGroundFrictionChange = useCallback((mu: number) => {
+    setGroundFriction(mu);
+    engineRef.current?.setGroundFriction(mu);
+  }, []);
+
+  useEffect(() => {
+    if (liveEngine && v038Active) {
+      liveEngine.setGroundFriction(groundFriction);
+    }
+  }, [liveEngine, v038Active, groundFriction]);
+
   // ── create the engine once, load the initial scene, subscribe to state ────
   useEffect(() => {
     const container = containerRef.current;
     if (!catalog || !sceneEntry || !container) {
       return;
     }
+    const preload = sceneEntry.policies.length ? document.createElement('link') : null;
+    if (preload) {
+      preload.rel = 'preload';
+      preload.as = 'fetch';
+      preload.type = 'application/wasm';
+      preload.crossOrigin = 'anonymous';
+      preload.href = ortWasmUrl;
+      document.head.append(preload);
+    }
     let disposed = false;
-    let removeXrTeleop: (() => void) | undefined;
     (async () => {
       showLoading('Loading MuJoCo…');
       const engine = await createEngine(container, {
@@ -220,8 +280,6 @@ function AppContent() {
         return;
       }
       engineRef.current = engine;
-      removeXrTeleop = installXrTeleop(engine, () => xrProjectRef.current, () => referenceActive.current,
-        () => xrCycleSkin.current());
       engine.subscribe(setEngineState);
       // Set once: the engine keeps it across scene and policy loads.
       engine.debugVis.setEnabled(debugVisEnabled);
@@ -245,7 +303,7 @@ function AppContent() {
     })();
     return () => {
       disposed = true;
-      removeXrTeleop?.();
+      preload?.remove();
       engineRef.current?.dispose();
       engineRef.current = null;
     };
@@ -617,7 +675,7 @@ function AppContent() {
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <div className="app">
         <Loader />
-        {panelVisible && teleop.available && (
+        {panelVisible && teleop.available && showTeleopHud && !v038 && (
           <TeleopHud
             held={teleop.held}
             vx={teleop.vx}
@@ -626,15 +684,43 @@ function AppContent() {
             hasPosture={teleop.hasPosture}
             biped={teleop.biped}
             transitioning={teleop.transitioning}
+            onClose={() => setShowTeleopHud(false)}
+          />
+        )}
+        {panelVisible && v038 && (
+          <V038FloatingHud
+            visible={panelVisible}
+            teleopCard={
+              teleop.available && showTeleopHud ? (
+                <TeleopHud
+                  held={teleop.held}
+                  vx={teleop.vx}
+                  vy={teleop.vy}
+                  vz={teleop.vz}
+                  hasPosture={teleop.hasPosture}
+                  biped={teleop.biped}
+                  transitioning={teleop.transitioning}
+                  embedded
+                  onClose={() => setShowTeleopHud(false)}
+                />
+              ) : null
+            }
+            fsm={v038.snapshot.fsm}
+            safety={v038.snapshot.safety}
+            showFsm={v038.showFloatingFsm}
+            showSafety={v038.showFloatingSafety}
+            onCloseFsm={() => v038.setShowFloatingFsm(false)}
+            onCloseSafety={() => v038.setShowFloatingSafety(false)}
           />
         )}
         {catalog && sceneEntry && (
           <ControlPanel
-            reference={referenceScene && sceneEntry.name === 'Gated posture transition' ? {
-              enabled: referenceEnabled, names: referenceNames, selected: referenceName,
-              playing: referencePlaying, onEnable: (enabled) => { void switchReference(enabled); },
-              onSelect: (name) => { referenceElapsed.current = 0; setReferenceName(name); }, onPlaying: setReferencePlaying,
-            } : undefined}
+            skybox={skybox.options.length ? skybox : undefined}
+            v038={v038}
+            showTeleopHud={showTeleopHud}
+            onShowTeleopHudChange={setShowTeleopHud}
+            groundFriction={groundFriction}
+            onGroundFrictionChange={handleGroundFrictionChange}
             visible={panelVisible}
             onVisibleChange={handlePanelVisibleChange}
             projects={options(catalog.projects)}

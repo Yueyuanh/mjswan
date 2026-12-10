@@ -151,6 +151,16 @@ def build(
         add_version(builder, version, skins)
     app = builder.build(output_dir=output_dir)
     output = Path(output_dir)
+    shutil.copytree(HERE / "skybox", output / "skybox", dirs_exist_ok=True)
+    shutil.copytree(
+        HERE.parent / "assets" / "pokeball", output / "pokeball", dirs_exist_ok=True
+    )
+    v038_ext = HERE / "models" / "v038_pilot" / "extended"
+    v038_cfg = HERE / "models" / "v038_pilot" / "orchestrator_config.json"
+    if "v038_pilot" in versions and v038_ext.is_dir() and v038_cfg.is_file():
+        v038_dest = output / "v038_pilot"
+        shutil.copytree(v038_ext, v038_dest, dirs_exist_ok=True)
+        shutil.copy2(v038_cfg, v038_dest / "orchestrator_config.json")
     motion_source = MJLAB_SRC_PATH / "mocap/configs/v038/pikachu_v038_motions/motions"
     motion_files = sorted(motion_source.glob("*.json"))
     if not motion_files:

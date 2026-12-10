@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('wrist panel handles direct touch, transient pointers beyond the hand indices, and tracking loss', async ({ page }) => {
+test('left-hand-back menu handles touch, transient pointers and input tracking loss', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/harness-interaction.html');
@@ -25,6 +25,8 @@ test('wrist panel handles direct touch, transient pointers beyond the hand indic
       return node;
     };
     joint(left, 'wrist', [-0.2, 1.2, 0]);
+    joint(left, 'index-finger-phalanx-proximal', [-0.174, 1.275, 0]);
+    joint(left, 'pinky-finger-phalanx-proximal', [-0.226, 1.275, 0]);
     const tip = joint(right, 'index-finger-tip', [1, 1, 1]);
     joint(left, 'index-finger-tip', [-0.3, 1.3, 0]);
     runtime.camera.position.set(0, 1.5, 0.7);
@@ -76,7 +78,7 @@ test('wrist panel handles direct touch, transient pointers beyond the hand indic
     place(0, 0, 0.1);
   });
   expect(await page.evaluate(() => (window as any).__wrist.calls)).toEqual([
-    ['forward', true], ['forward', false], ['stop', true],
+    ['forward', true], ['forward', false],
   ]);
   await page.evaluate(() => {
     const { click, session, left, right } = (window as any).__wrist;
@@ -99,33 +101,35 @@ test('wrist panel handles direct touch, transient pointers beyond the hand indic
     click(right, 0, 0);
     click(right, 0, 0, 'selectend');
     if (panel.open) throw new Error('Center cross did not close');
-    if (calls.at(-1)?.[0] !== 'stop') throw new Error('Close did not stop');
+    if (calls.some(([id]: [string, boolean]) => id === 'stop')) throw new Error('Browsing sent an explicit Stop');
     click(right, 0, 0);
     click(right, 0, 0, 'selectend');
     panel.update();
   });
   await page.evaluate(() => {
-    const { panel, place, left } = (window as any).__wrist;
+    const { panel, place, right } = (window as any).__wrist;
     place(0, 0.144);
-    left.visible = false;
+    right.visible = false;
     panel.update();
   });
-  expect(await page.evaluate(() => (window as any).__wrist.panel.root.visible)).toBe(false);
+  expect(await page.evaluate(() => (window as any).__wrist.panel.root.visible)).toBe(true);
   expect(await page.evaluate(() => (window as any).__wrist.calls.slice(-1))).toEqual([['view', false]]);
   await page.evaluate(async () => {
     const { XR_GUIDE } = await import('/src/teleop/xrGuide.ts');
     const engine = window.__engine as any;
-    const { panel, session, left } = (window as any).__wrist;
+    const { panel, session, left, right } = (window as any).__wrist;
+    right.visible = true;
     engine.xr.setPanel({ pages: panel.config.pages, openOnEntry: true,
       guide: XR_GUIDE, onAction: () => {} });
     engine.runtime.camera.fov = 80;
     engine.runtime.camera.updateProjectionMatrix();
     panel.attach(session);
-    panel.update(); // tracking has not arrived yet
-    if (panel.root.visible) throw new Error('Untracked wrist shown');
+    left.visible = false;
+    panel.update();
+    if (panel.root.visible) throw new Error('Missing left hand left a floating menu');
     left.visible = true;
     panel.update();
-    if (!panel.open || !panel.guide.visible) throw new Error('VR did not open the menu and guide after tracking arrived');
+    if (!panel.open || !panel.guide.visible) throw new Error('VR did not open the menu and guide');
   });
   await page.screenshot({ path: '/tmp/pikachu-xr-guide.png' });
   await page.evaluate(() => {

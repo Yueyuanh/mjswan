@@ -3,9 +3,18 @@ set -eu
 
 task_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 while read -r local_ref local_sha remote_ref remote_sha; do
-  if [ "$remote_ref" = refs/heads/gh/pikachu_site ] &&
+  if { [ "$remote_ref" = refs/heads/gh/pikachu_site ] ||
+       [ "$remote_ref" = refs/heads/gh/pikachu_xr ]; } &&
      [ "$local_sha" != 0000000000000000000000000000000000000000 ]; then
-    echo 'Checking the exact Pikachu site commit before upload...'
-    make -C "$task_root" site-check SITE_REF="$local_sha"
+    case "$2" in
+      *github.com:Yueyuanh/pikachu_xr.git|*github.com/Yueyuanh/pikachu_xr.git)
+        echo 'Checking the GitHub Pages site before upload...'
+        "$task_root/src/mjswan/template/.nodeenv/bin/node" "$task_root/pikachu/browser/check_pages.mjs" --ref "$local_sha"
+        ;;
+      *)
+        echo 'Checking the exact Pikachu site commit before upload...'
+        make -C "$task_root" site-check SITE_REF="$local_sha"
+        ;;
+    esac
   fi
 done

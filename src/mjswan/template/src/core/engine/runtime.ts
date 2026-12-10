@@ -38,6 +38,7 @@ import { mjcToThreeCoordinate, threeToMjcCoordinate } from '../scene/coordinate'
 import { HandMocap, handWeldNames, injectHandMocapXml } from '../xr/handMocap';
 import { WeldHold } from '../grab/weldHold';
 import { isEntityPrefixed, readMjcfFile } from '../scene/mjcfInject';
+import type { ControlStepContext, ControlStepHook } from '../../engine/types';
 import {
   POINTER_ANCHOR_BODY,
   POINTER_WELD,
@@ -46,6 +47,10 @@ import {
 import { moveXrObserver, recenterXrObserver, updateXrLocomotion } from '../xr/locomotion';
 import { disposeSceneRoot } from '../scene/dispose';
 import { WristPanel } from '../xr/wristPanel';
+import { XrFetchTool, type XrFetchConfig, type FetchRobot } from '../xr/fetchTool';
+import { XrViewCapture } from '../xr/viewCapture';
+import type { ScenePose } from '../xr/scenePose';
+import { TERRAIN_GROUP } from '../xr/grounding';
 import type { XrMove, XrPanelConfig } from '../xr/panel';
 import { updateRigGrounding } from '../xr/grounding';
 import {
@@ -58,6 +63,7 @@ import {
   type XrSessionReport,
 } from '../xr/session';
 import { Passthrough } from '../xr/passthrough';
+import { SceneBackground } from '../scene/background';
 import {
   type CameraView,
   type ViewerConfig,
@@ -378,6 +384,11 @@ export class mjswanRuntime {
   private controlDt: number | null;
   private loadingScene: Promise<void> | null;
   private resizeObserver: ResizeObserver | null;
+  private controlStepHook: ControlStepHook | null = null;
+  private originalActuatorGainPrm: Float64Array | null = null;
+  private originalActuatorBiasPrm: Float64Array | null = null;
+  private actuatorDamped = false;
+  private groundFrictionOverride: number | null = null;
   private readonly interaction: InteractionManager;
   /** The weld slots a scene carries, shared by the pointer and the tracked hands. */
   private readonly weldHold = new WeldHold();
@@ -424,6 +435,7 @@ export class mjswanRuntime {
   /** A late async XR support check must not report after teardown. */
   private disposed = false;
   private readonly passthrough: Passthrough;
+  private readonly background: SceneBackground;
   /** What a host shows before it adds a geom, and where it would go. */
   private readonly preview: GeomPreview;
   /** The host's rules for a `.mjz` it did not build; none for one it did. */
@@ -431,6 +443,13 @@ export class mjswanRuntime {
   private readonly picker: SurfacePicker;
   private readonly handMocap: HandMocap;
   private readonly wristPanel: WristPanel;
+  private fetchTool: XrFetchTool | null = null;
+  private xrViewCapture: XrViewCapture | null = null;
+  private remoteView: ScenePose['view'] | null = null;
+  private readonly fetchBounds = new THREE.Box3();
+  private fetchConfig: XrFetchConfig | null = null;
+  private readonly fetchHeadAnchor = new Map<number, number>();
+  private readonly fetchHeadTarget = new Map<number, number>();
   private xrMove: XrMove = { forward: 0, right: 0, turn: 0 };
   private xrRecenterPending = false;
   private xrHeightOffset = 0;
@@ -671,6 +690,7 @@ export class mjswanRuntime {
     });
 
     this.passthrough = new Passthrough(this.scene);
+    this.background = new SceneBackground(this.scene);
     this.preview = new GeomPreview(this.scene, this.renderer.domElement, this.camera);
     this.picker = new SurfacePicker(mujoco);
     this.preXrCameraOffset = null;
@@ -768,7 +788,15 @@ export class mjswanRuntime {
 
     await this.buildSceneFromModel(scene.model, scene.modelFormat ?? 'mjz');
     // A fresh model: nothing snapshotted yet, nothing to restore.
-    if (this.mjModel) this.modelFieldDefaults = new ModelFieldDefaults(this.mjModel);
+    if (this.mjModel) {
+      this.modelFieldDefaults = new ModelFieldDefaults(this.mjModel);
+      this.originalActuatorGainPrm = new Float64Array(this.mjModel.actuator_gainprm);
+      this.originalActuatorBiasPrm = new Float64Array(this.mjModel.actuator_biasprm);
+      this.actuatorDamped = false;
+      if (this.groundFrictionOverride !== null) {
+        this.applyGroundFriction(this.groundFrictionOverride);
+      }
+    }
 
     if (scene.splat) {
       await this.applySplat(scene.splat);
@@ -877,6 +905,7 @@ export class mjswanRuntime {
       if (this.mujocoRoot) {
         this.sceneGraphics = new SceneGraphics(this.mujoco, this.mjModel, this.mujocoRoot, this.scene, this.lights);
       }
+      this.background.captureModel();
       this.applyGraphics();
       this.passthrough.refresh();
 
@@ -932,6 +961,197 @@ export class mjswanRuntime {
     this.mjModel?.delete();
     this.mjData = null;
     this.mjModel = null;
+    this.originalActuatorGainPrm = null;
+    this.originalActuatorBiasPrm = null;
+    this.actuatorDamped = false;
+  }
+
+  public setControlStepHook(hook: ControlStepHook | null): void {
+    this.controlStepHook = hook;
+    if (!hook && this.actuatorDamped) {
+      this.setActuatorDamping(false);
+    }
+  }
+
+  public getGroundFriction(): number | null {
+    if (this.groundFrictionOverride !== null) return this.groundFrictionOverride;
+    if (!this.mjModel) return null;
+    const ids = this.findGroundGeomIds(this.mjModel);
+    if (ids.length === 0) return null;
+    return this.mjModel.geom_friction[ids[0] * 3];
+  }
+
+  public setGroundFriction(mu: number): void {
+    if (!Number.isFinite(mu)) return;
+    const clamped = Math.max(0.2, Math.min(2.0, mu));
+    this.groundFrictionOverride = clamped;
+    this.applyGroundFriction(clamped);
+  }
+
+  private findGroundGeomIds(model: MjModel): number[] {
+    const ids: number[] = [];
+    for (let g = 0; g < model.ngeom; g++) {
+      const bodyId = model.geom_bodyid[g];
+      if (model.body_weldid[bodyId] === 0 && (model.geom_contype[g] !== 0 || model.geom_conaffinity[g] !== 0)) {
+        ids.push(g);
+      }
+    }
+    return ids;
+  }
+
+  private applyGroundFriction(mu: number): void {
+    const model = this.mjModel;
+    if (!model) return;
+    const groundIds = this.findGroundGeomIds(model);
+    if (groundIds.length === 0) return;
+    const groundSet = new Set(groundIds);
+    let maxOtherPriority = 0;
+    for (let g = 0; g < model.ngeom; g++) {
+      if (!groundSet.has(g) && model.geom_priority[g] > maxOtherPriority) {
+        maxOtherPriority = model.geom_priority[g];
+      }
+    }
+    const groundPriority = maxOtherPriority + 1;
+    for (const g of groundIds) {
+      model.geom_friction[g * 3] = mu;
+      model.geom_priority[g] = groundPriority;
+    }
+    if (model.npair > 0 && model.pair_friction) {
+      for (let p = 0; p < model.npair; p++) {
+        if (groundSet.has(model.pair_geom1[p]) || groundSet.has(model.pair_geom2[p])) {
+          model.pair_friction[p * 5 + 0] = mu;
+          model.pair_friction[p * 5 + 1] = mu;
+        }
+      }
+    }
+  }
+
+  private setActuatorDamping(damped: boolean): void {
+    if (!this.mjModel || !this.originalActuatorGainPrm || !this.originalActuatorBiasPrm) return;
+    const ctrlAdr = this.actionManager?.terms[0]?.ctrlAdr;
+    if (!ctrlAdr || ctrlAdr.length === 0) return;
+    const gain = this.mjModel.actuator_gainprm;
+    const bias = this.mjModel.actuator_biasprm;
+    const MJ_NGAIN = 10;
+    const MJ_NBIAS = 10;
+    if (damped) {
+      for (let i = 0; i < ctrlAdr.length; i++) {
+        const c = ctrlAdr[i];
+        if (c < 0) continue;
+        gain[c * MJ_NGAIN + 0] = 0;
+        bias[c * MJ_NBIAS + 0] = 0;
+        bias[c * MJ_NBIAS + 1] = 0;
+        bias[c * MJ_NBIAS + 2] = this.originalActuatorBiasPrm[c * MJ_NBIAS + 2];
+      }
+      this.actuatorDamped = true;
+    } else {
+      gain.set(this.originalActuatorGainPrm);
+      bias.set(this.originalActuatorBiasPrm);
+      this.actuatorDamped = false;
+    }
+  }
+
+  private buildControlStepContext(
+    state: ReturnType<PolicyStateBuilder['build']>,
+    fresh: boolean,
+  ): ControlStepContext | null {
+    if (!this.mjModel || !this.mjData || !this.policyRunner) return null;
+    const model = this.mjModel;
+    const data = this.mjData;
+    const n = state.jointPos.length;
+    const jointLimitsLo = new Float32Array(n);
+    const jointLimitsHi = new Float32Array(n);
+    const actuatorForce = new Float32Array(n);
+    const actuatorForceLimit = new Float32Array(n);
+    const term = this.actionManager?.terms[0];
+    const qposAdr = term?.qposAdr;
+    const ctrlAdr = term?.ctrlAdr;
+    for (let i = 0; i < n; i++) {
+      let jid = -1;
+      if (qposAdr && i < qposAdr.length) {
+        const qa = qposAdr[i];
+        for (let j = 0; j < model.njnt; j++) {
+          if (model.jnt_qposadr[j] === qa) {
+            jid = j;
+            break;
+          }
+        }
+      }
+      if (jid >= 0 && jid * 2 + 1 < model.jnt_range.length) {
+        jointLimitsLo[i] = model.jnt_range[jid * 2];
+        jointLimitsHi[i] = model.jnt_range[jid * 2 + 1];
+      } else {
+        jointLimitsLo[i] = -Math.PI;
+        jointLimitsHi[i] = Math.PI;
+      }
+      const cid = ctrlAdr && i < ctrlAdr.length ? ctrlAdr[i] : i;
+      if (cid >= 0 && cid < data.actuator_force.length) {
+        actuatorForce[i] = data.actuator_force[cid];
+      }
+      if (cid >= 0 && cid * 2 + 1 < model.actuator_forcerange.length) {
+        const lo = Math.abs(model.actuator_forcerange[cid * 2]);
+        const hi = Math.abs(model.actuator_forcerange[cid * 2 + 1]);
+        actuatorForceLimit[i] = Math.max(Math.min(lo, hi), 1e-6);
+      } else {
+        actuatorForceLimit[i] = 1e6;
+      }
+    }
+    const rootPos = state.rootPos ?? new Float32Array(3);
+    const rootQuat = state.rootQuat ?? Float32Array.from([1, 0, 0, 0]);
+    const rootLinVelW = state.rootLinVel ?? new Float32Array(3);
+    const rootAngVelB = state.rootAngVel ?? new Float32Array(3);
+    const imuQuat = new Float32Array(rootQuat);
+    const imuAngVel = new Float32Array(rootAngVelB);
+    const imuMountQuat = Float32Array.from([1, 0, 0, 0]);
+    const siteId = this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_SITE.value, 'robot/imu');
+    if (siteId >= 0 && siteId * 4 + 3 < model.site_quat.length) {
+      imuMountQuat[0] = model.site_quat[siteId * 4 + 0];
+      imuMountQuat[1] = model.site_quat[siteId * 4 + 1];
+      imuMountQuat[2] = model.site_quat[siteId * 4 + 2];
+      imuMountQuat[3] = model.site_quat[siteId * 4 + 3];
+    }
+    const qSensorId = this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_SENSOR.value, 'robot/imu_quat');
+    if (qSensorId >= 0) {
+      const adr = model.sensor_adr[qSensorId];
+      if (adr >= 0 && adr + 3 < data.sensordata.length) {
+        imuQuat[0] = data.sensordata[adr + 0];
+        imuQuat[1] = data.sensordata[adr + 1];
+        imuQuat[2] = data.sensordata[adr + 2];
+        imuQuat[3] = data.sensordata[adr + 3];
+      }
+    }
+    const gSensorId = this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_SENSOR.value, 'robot/imu_ang_vel');
+    if (gSensorId >= 0) {
+      const adr = model.sensor_adr[gSensorId];
+      if (adr >= 0 && adr + 2 < data.sensordata.length) {
+        imuAngVel[0] = data.sensordata[adr + 0];
+        imuAngVel[1] = data.sensordata[adr + 1];
+        imuAngVel[2] = data.sensordata[adr + 2];
+      }
+    }
+    const baseAction = new Float32Array(this.policyRunner.getLastActions());
+    return {
+      dt: this.timestep * this.decimation,
+      time: data.time,
+      rootPos,
+      rootQuat,
+      rootLinVelW,
+      rootAngVelB,
+      imuQuat,
+      imuAngVel,
+      imuMountQuat,
+      jointPos: state.jointPos,
+      jointVel: state.jointVel ?? new Float32Array(n),
+      jointLimitsLo,
+      jointLimitsHi,
+      actuatorForce,
+      actuatorForceLimit,
+      baseAction,
+      fresh,
+      setActuatorDamping: (damped: boolean) => this.setActuatorDamping(damped),
+      setCommand: (id: string, value: number) => this.commandManager.setValue(id, value),
+      getCommand: (group: string) => this.commandManager.getCommand(group),
+    };
   }
 
   // No scene cache to reclaim on OOM, so surface it as WasmMemoryLimitError directly.
@@ -1131,7 +1351,9 @@ export class mjswanRuntime {
 
   private applyGraphics(): void {
     applyToRenderer(this.renderer, this.graphics);
+    this.background.beforeGraphics();
     this.sceneGraphics?.apply(this.graphics);
+    this.background.afterGraphics();
     this.skin?.setGraphics(this.graphics);
     this.preview.setBaseColorDecoded(decodesBaseColor(this.graphics));
   }
@@ -1139,6 +1361,10 @@ export class mjswanRuntime {
   /** Back to the scene's own graphics settings. */
   resetGraphics(): void {
     this.setGraphics(this.sceneGraphicsSettings);
+  }
+
+  setBackground(image: Bytes | null): Promise<void> {
+    return this.background.set(image);
   }
 
   /** Update transform of the existing splat without disposing/reloading (dev calibration). */
@@ -1307,6 +1533,124 @@ export class mjswanRuntime {
     this.updateCachedState();
   }
 
+  readScenePose(): ScenePose | null {
+    if (!this.mjData) return null;
+    const immersive = this.renderer.xr.isPresenting;
+    if (!immersive) this.camera.updateWorldMatrix(true, false);
+    const eye = immersive ? this.renderer.xr.getCamera().cameras[0] : this.camera;
+    if (!eye) return null;
+    return { qpos: Array.from(this.mjData.qpos), immersive,
+      view: { world: eye.matrixWorld.toArray(), projection: eye.projectionMatrix.toArray() },
+      fetch: this.fetchTool?.visualState() ?? null };
+  }
+
+  applyScenePose(pose: ScenePose, followView: boolean): void {
+    if (this.running || !this.mjModel || !this.mjData) throw new Error('Scene pose requires a paused scene');
+    if (pose.qpos.length !== this.mjModel.nq || !pose.qpos.every(Number.isFinite) ||
+      pose.view.world.length !== 16 || pose.view.projection.length !== 16 ||
+      !pose.view.world.every(Number.isFinite) || !pose.view.projection.every(Number.isFinite)) {
+      throw new Error('Scene pose does not match the loaded model');
+    }
+    this.mjData.qpos.set(pose.qpos);
+    this.mujoco.mj_forward(this.mjModel, this.mjData);
+    this.syncStaticBodiesFromData(); this.updateCachedState();
+    if (this.remoteView && !followView) {
+      const distance = Math.max(0.2, this.camera.position.distanceTo(this.controls.target));
+      this.controls.target.set(0, 0, -distance).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+      this.camera.updateProjectionMatrix(); this.controls.update();
+    }
+    this.remoteView = followView ? pose.view : null;
+    this.fetchTool?.applyVisualState(pose.fetch);
+  }
+
+  async setXrFetchTool(config: XrFetchConfig | null): Promise<void> {
+    this.fetchHeadAnchor.clear();
+    this.fetchHeadTarget.clear();
+    this.fetchTool?.dispose(); this.fetchTool = null; this.fetchConfig = config;
+    if (!config) return;
+    const tool = new XrFetchTool(config, {
+      ground: (x, z) => this.fetchGround(x, z),
+      robot: () => this.fetchRobot(config),
+    });
+    this.fetchTool = tool; this.scene.add(tool.root);
+    try { await tool.load(); }
+    catch (error) {
+      if (this.fetchTool === tool) { this.fetchTool = null; this.fetchConfig = null; }
+      tool.dispose(); throw error;
+    }
+  }
+
+  cancelXrFetch(): void { this.fetchTool?.cancel('operator', true); }
+
+  private fetchGround(x: number, z: number): number | null {
+    if (!this.mjModel || !this.mjData) return null;
+    const origin = [x, -z, 20];
+    const distance = this.mujoco.mj_ray(this.mjModel, this.mjData, origin, [0, 0, -1],
+      TERRAIN_GROUP as unknown as number[], true, -1, new Int32Array(1), null);
+    return distance < 0 ? null : origin[2] - distance;
+  }
+
+  private fetchRobot(config: XrFetchConfig): FetchRobot | null {
+    if (!this.mjModel || !this.mjData) return null;
+    const body = (name: string) => this.mujoco.mj_name2id(this.mjModel!, this.mujoco.mjtObj.mjOBJ_BODY.value, name);
+    const root = body(config.rootBody), carry = body(config.carryBody);
+    if (root < 0 || carry < 0) return null;
+    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+    getPosition(this.mjData.xpos, root, position); getQuaternion(this.mjData.xquat, root, quaternion);
+    const carried = new THREE.Vector3();
+    getPosition(this.mjData.xpos, carry, carried);
+    carried.y += 0.28;
+    if (this.skin) {
+      const top = this.fetchBounds.setFromObject(this.skin.root).max.y;
+      if (Number.isFinite(top)) carried.y = Math.max(carried.y, top + 0.18);
+    }
+    quaternion.multiply(new THREE.Quaternion().fromArray(config.bodyFrame()));
+    const floor = this.fetchGround(position.x, position.z);
+    const upright = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion).y > 0.5 &&
+      floor !== null && position.y > floor + 0.13;
+    const speed = Math.hypot(this.mjData.cvel[root * 6 + 3], this.mjData.cvel[root * 6 + 4]);
+    const angularSpeed = Math.hypot(...this.mjData.cvel.slice(root * 6, root * 6 + 3));
+    return { position, quaternion, carry: carried, upright, speed, angularSpeed };
+  }
+
+  /** Override only the two head position targets, retaining the actor's PD and effort limits. */
+  private aimFetchHead(): void {
+    const target = this.fetchTool?.heldTarget;
+    const config = this.fetchConfig, model = this.mjModel, data = this.mjData;
+    if (!target || !config || !model || !data || !this.actionManager) {
+      this.fetchHeadAnchor.clear(); this.fetchHeadTarget.clear(); return;
+    }
+    const joint = (name: string) => this.mujoco.mj_name2id(model, this.mujoco.mjtObj.mjOBJ_JOINT.value, name);
+    const pitch = joint(config.pitchJoint), yaw = joint(config.yawJoint);
+    if (pitch < 0 || yaw < 0) return;
+    const parent = model.body_parentid[model.jnt_bodyid[pitch]];
+    const origin = model.jnt_bodyid[pitch] * 3;
+    const local = new THREE.Vector3(target.x - data.xpos[origin], -target.z - data.xpos[origin + 1], target.y - data.xpos[origin + 2]);
+    const q = parent * 4;
+    local.applyQuaternion(new THREE.Quaternion(data.xquat[q + 1], data.xquat[q + 2], data.xquat[q + 3], data.xquat[q]).invert());
+    const targets = [[pitch, Math.atan2(-local.z, local.x)], [yaw, Math.atan2(local.y, Math.hypot(local.x, local.z))]];
+    for (const [id, desired] of targets) {
+      const address = model.jnt_qposadr[id];
+      const lo = model.jnt_range[id * 2] + 0.12, hi = model.jnt_range[id * 2 + 1] - 0.12;
+      const terms: readonly ResolvedActionTerm[] = this.actionManager.terms;
+      for (const term of terms) {
+        if (!term.active || !term.controlType.startsWith('joint_position')) continue;
+        const i = term.qposAdr.indexOf(address);
+        if (i < 0) continue;
+        if (!this.fetchHeadAnchor.has(id)) this.fetchHeadAnchor.set(id, term.processed[i] - term.encoderBias[i]);
+        const anchor = this.fetchHeadAnchor.get(id)!;
+        // The heavy head must stay near the actor's balanced pose while the feet hold still.
+        const excursion = id === pitch ? 0.18 : 0.4;
+        const bounded = THREE.MathUtils.clamp(desired, Math.max(lo, anchor - excursion), Math.min(hi, anchor + excursion));
+        const previous = this.fetchHeadTarget.get(id) ?? anchor;
+        const step = 0.3 * this.timestep * this.decimation;
+        const smoothed = previous + THREE.MathUtils.clamp(bounded - previous, -step, step);
+        this.fetchHeadTarget.set(id, smoothed);
+        term.processed[i] = THREE.MathUtils.clamp(smoothed + term.encoderBias[i], term.clipLo[i], term.clipHi[i]);
+      }
+    }
+  }
+
   /** Resume the physics loop (rendering runs continuously regardless). */
   play(): void {
     if (this.frozenBy) {
@@ -1319,6 +1663,7 @@ export class mjswanRuntime {
 
   /** Halt physics; rendering continues so a frozen frame can be orbited. */
   pause(): void {
+    this.fetchTool?.cancel('paused');
     // A held body would otherwise keep its force the moment play resumes.
     this.interaction.cancel();
     // A trigger queued for a step the pause cut short lands now, as one sent while paused does.
@@ -1379,6 +1724,7 @@ export class mjswanRuntime {
   }
 
   setHandTracking(enabled: boolean): void {
+    if (!enabled) this.fetchTool?.cancel('hand tracking disabled');
     if (enabled === this.handTrackingEnabled) return;
     this.handTrackingEnabled = enabled;
     this.onXrChange?.();
@@ -1453,6 +1799,7 @@ export class mjswanRuntime {
   }
 
   async exitXr(): Promise<void> {
+    this.fetchTool?.cancel('session exit');
     await this.xrSession?.end();
   }
 
@@ -1723,8 +2070,21 @@ export class mjswanRuntime {
     // A traced command's update lands asynchronously; mjlab's step has it before the observation.
     await this.commandManager.settled();
     const state = this.policyStateBuilder.build();
+    if (this.controlStepHook?.beforeStep) {
+      const ctx = this.buildControlStepContext(state, false);
+      if (ctx) await this.controlStepHook.beforeStep(ctx);
+    }
     const obs = await this.policyRunner.collectObservationsByKey(state);
     const fresh = await this.runOnnxInference(obs);
+    if (this.controlStepHook) {
+      const ctx = this.buildControlStepContext(state, fresh);
+      if (ctx) {
+        const override = await this.controlStepHook.onStep(ctx);
+        if (override && this.policyRunner) {
+          this.policyRunner.setLastActions(override);
+        }
+      }
+    }
     await this.processActions(fresh);
   }
 
@@ -2385,6 +2745,7 @@ export class mjswanRuntime {
    * caller runs its own `mj_forward` right after.
    */
   private async resetSimulationState({ forward = true }: { forward?: boolean } = {}): Promise<void> {
+    this.fetchTool?.cancel('reset');
     if (!this.mjModel || !this.mjData) {
       return;
     }
@@ -2413,6 +2774,8 @@ export class mjswanRuntime {
     this.contactSensors.reset();
     // mjlab's `scene.reset` resets the actuators' command delays with the entity.
     this.actionManager?.resetActuators();
+    if (this.actuatorDamped) this.setActuatorDamping(false);
+    this.controlStepHook?.onReset?.();
     // Reset with the sim state, not the terms: it reads nothing from the scene.
     if (this.onnxModule) {
       this.onnxInputDict = this.onnxModule.initInput();
@@ -2457,6 +2820,7 @@ export class mjswanRuntime {
       return false;
     }
     if (from === 0) {
+      this.aimFetchHead();
       // Viewer-only: pointer modes and tracked hands, not part of the MDP.
       this.interaction.preStep();
       if (this.modelHasHands) {
@@ -2710,7 +3074,9 @@ export class mjswanRuntime {
     this.sensorCameraRenderer ??= new SensorCameraRenderer(this.renderer, this.scene, (useShadows, draw) =>
       this.robotThrough.asOwn(() => (this.sceneGraphics ? this.sceneGraphics.asSensor(useShadows, draw) : draw())),
     );
-    const pixels = this.sensorCameraRenderer.render(view, this.mjModel, this.mjData, this.lights);
+    const sensorRenderer = this.sensorCameraRenderer;
+    const pixels = this.background.asModel(() =>
+      sensorRenderer.render(view, this.mjModel!, this.mjData!, this.lights));
     this.cameraFeeds.update(view.cameraId, pixels, view.width, view.height);
     return pixels;
   }
@@ -2747,6 +3113,7 @@ export class mjswanRuntime {
     if (passthrough) {
       this.passthrough.enter();
     }
+    this.background.setHidden(passthrough);
     this.groundsRig = !passthrough;
     if (this.groundsRig) {
       // Where the viewer config points the desktop camera, beside the tracked body: the
@@ -2756,12 +3123,14 @@ export class mjswanRuntime {
   };
 
   private onXrSessionEnd = (): void => {
+    this.fetchTool?.cancel('session ended');
     this.wristPanel.attach(null);
     this.xrMove = { forward: 0, right: 0, turn: 0 };
     this.xrRecenterPending = false;
     this.xrHeightOffset = 0;
     if (this.mjData && this.modelHasHands) this.handMocap.park(this.mjData);
     this.passthrough.exit();
+    this.background.setHidden(false);
     this.groundsRig = false;
     this.xrClock.stop();
     // Back to the origin, so the desktop camera is handed back where it was.
@@ -2805,6 +3174,10 @@ export class mjswanRuntime {
           this.xrRecenterPending = false;
         }
         this.wristPanel.update(frame);
+        if (this.fetchTool) {
+          this.fetchTool.update(frame, this.xrSession, this.renderer.xr.getReferenceSpace(),
+            this.xrRig, this.camera, seconds, this.running);
+        }
         const visible = this.xrSession?.visibilityState === 'visible';
         if (visible) {
           moveXrObserver(this.xrRig, this.camera, this.xrMove, seconds);
@@ -2825,6 +3198,12 @@ export class mjswanRuntime {
           );
         }
       }
+    } else if (this.remoteView) {
+      this.camera.matrix.fromArray(this.remoteView.world);
+      this.camera.matrix.decompose(this.camera.position, this.camera.quaternion, this.camera.scale);
+      this.camera.projectionMatrix.fromArray(this.remoteView.projection);
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+      this.camera.updateMatrixWorld(true);
     } else {
       this.controls.update();
     }
@@ -2873,6 +3252,12 @@ export class mjswanRuntime {
    */
   async captureThumbnail(options: { maxDim?: number; quality?: number } = {}): Promise<Blob> {
     const { maxDim = 1280, quality = 0.85 } = options;
+    if (this.renderer.xr.isPresenting) {
+      const eye = this.renderer.xr.getCamera().cameras[0];
+      if (!eye) throw new Error('mjswan: XR view is not available yet.');
+      this.xrViewCapture ??= new XrViewCapture();
+      return this.xrViewCapture.capture(this.renderer, this.scene, eye, maxDim, quality);
+    }
     const src = this.renderer.domElement;
 
     this.renderer.render(this.scene, this.camera);
@@ -2919,6 +3304,8 @@ export class mjswanRuntime {
     // The headset would otherwise stay on a scene nothing renders any more.
     void this.xrSession?.end().catch(() => {});
     this.wristPanel.dispose();
+    this.fetchTool?.dispose(); this.fetchTool = null;
+    this.xrViewCapture?.dispose(); this.xrViewCapture = null;
     // Await stop so the loop halts before we free the state it reads.
     await this.stop();
     this.policyRunner = null;
@@ -2951,6 +3338,7 @@ export class mjswanRuntime {
     this.releaseSceneGraphics();
 
     window.removeEventListener('resize', this.onWindowResize);
+    this.background.dispose();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
 
@@ -2979,6 +3367,8 @@ export class mjswanRuntime {
   }
 
   private releaseSceneGraphics(): void {
+    this.fetchTool?.cancel('scene changed');
+    this.background.clearModel();
     this.robotThrough.restore();
     this.sceneGraphics?.dispose();
     this.sceneGraphics = null;

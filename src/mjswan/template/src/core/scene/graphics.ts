@@ -200,10 +200,14 @@ export class SceneGraphics {
       mesh.visible =
         this.settings.haze &&
         this.scene.background !== null &&
+        (this.scene.background === this.sky || this.scene.background === this.linearSky ||
+          (this.sky !== null && this.scene.background === this.twins.get(this.sky))) &&
         placeHaze(mesh, plane, eye, Math.min(distance, 0.7 * camera.far));
     }
     // A headset would draw the mirrored view once per eye, doubling the frame.
-    this.mirror?.render(renderer, this.scene, camera, this.settings.reflections && !presenting);
+    const photoFloor = this.planes.some((plane) => plane instanceof THREE.Mesh &&
+      !Array.isArray(plane.material) && plane.material.userData.photoGround);
+    this.mirror?.render(renderer, this.scene, camera, this.settings.reflections && !presenting && !photoFloor);
   }
 
   /**

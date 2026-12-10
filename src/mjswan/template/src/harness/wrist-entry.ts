@@ -6,24 +6,25 @@ import './wrist.css';
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <header class="lab-header">
-    <div><h1>左手控制面板 · 本地实验室</h1><p>先用鼠标扮演右手，再到头显里体验。</p></div>
+    <div><h1>精灵球控制台 · 本地实验室</h1><p>菜单放在左手手背，用鼠标模拟触碰或捏合。</p></div>
     <span class="lab-tag">LOCAL PREVIEW</span>
   </header>
   <main class="lab-layout">
     <section class="lab-stage" aria-label="三维手部模拟">
-      <div class="lab-caption">左手手背朝向自己 · 圆盘与 VR 共用同一套代码</div>
-      <div class="lab-status" role="status">移动鼠标对准按钮，按住操作。中间 × 只收起面板。</div>
+      <div class="lab-caption">左手手背 · 与 VR 共用同一套菜单代码</div>
+      <div class="lab-status" role="status">中央精灵球折叠或展开，按住方向按钮移动。</div>
     </section>
     <aside class="lab-controls">
       <h2>模拟环境</h2>
       <label>右手操作方式<select id="input-mode"><option value="pinch">看向按钮 + 捏合（鼠标按住）</option><option value="touch">食指触碰（鼠标按住）</option></select></label>
-      <label>手腕离眼睛的距离 <output id="distance-label">70 cm</output><input id="distance" aria-label="手腕距离" type="range" min="45" max="95" value="70" /></label>
-      <label><input id="jitter" type="checkbox" />模拟手腕轻微抖动</label>
+      <label>模拟手腕距离 <output id="distance-label">70 cm</output><input id="distance" aria-label="手腕距离" type="range" min="45" max="95" value="70" /></label>
+      <label><input id="jitter" type="checkbox" />模拟手腕抖动（菜单平滑跟随）</label>
       <label><input id="guide" type="checkbox" />显示中文新手教程</label>
       <button id="lose-left">左手短暂丢失追踪</button>
       <button id="lose-right">右手短暂丢失追踪</button>
+      <button id="flip-left">翻转左手</button>
       <button id="restart">重新进入模拟</button>
-      <small>移动时面板会平滑跟随；触碰或捏合时暂时固定。Actions 中的 Hold Exit 要持续按住 1 秒，轻点不会退出。</small>
+      <small>面板平滑跟随左手手背；触碰或捏合时暂时固定。翻到掌心时隐藏。Actions 中的 Hold Exit 要持续按住 1 秒，轻点不会退出。</small>
       <small>距离改变会产生正常的近大远小。这里验证面板布局和输入逻辑，不模拟 visionOS 系统手势、真实眼动或机器人碰撞。</small>
       <div class="lab-log" aria-label="操作记录">等待操作…</div>
     </aside>
@@ -39,7 +40,7 @@ const guide = document.querySelector<HTMLInputElement>('#guide')!;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#152235');
 scene.fog = new THREE.Fog('#152235', 2, 8);
-const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 20);
+const camera = new THREE.PerspectiveCamera(80, 1, 0.01, 20);
 camera.position.set(0, 1.6, 0.8);
 camera.lookAt(0, 1.42, 0);
 camera.updateMatrixWorld();
@@ -53,9 +54,16 @@ scene.add(rig);
 const hands = [0, 1].map(() => Object.assign(new THREE.Group(), { joints: {} }) as THREE.XRHandSpace);
 const [left, right] = hands;
 rig.add(...hands);
+rig.add(camera);
 const wrist = Object.assign(new THREE.Group(), { jointRadius: 0.01 });
 left.joints.wrist = wrist;
 left.add(wrist);
+for (const [name, x] of [['index', 0.026], ['pinky', -0.026]] as const) {
+  const knuckle = Object.assign(new THREE.Group(), { jointRadius: 0.009 });
+  knuckle.position.set(x, 0.075, 0);
+  wrist.add(knuckle);
+  left.joints[`${name}-finger-phalanx-proximal`] = knuckle;
+}
 const tip = Object.assign(new THREE.Group(), { jointRadius: 0.008 });
 right.joints['index-finger-tip'] = tip;
 right.add(tip);
@@ -99,7 +107,8 @@ const dispatch = (type: string) => session.dispatchEvent(Object.assign(new Event
 function start(): void {
   down = exited = false;
   leftLostUntil = rightLostUntil = 0;
-  camera.fov = guide.checked ? 85 : 50;
+  wrist.rotation.set(0, 0, 0);
+  camera.fov = guide.checked ? 95 : 80;
   camera.lookAt(0, guide.checked ? 1.58 : 1.42, 0);
   camera.updateMatrixWorld();
   camera.updateProjectionMatrix();
@@ -156,13 +165,14 @@ distance.addEventListener('input', () => { document.querySelector('#distance-lab
 guide.addEventListener('change', start);
 document.querySelector('#lose-left')!.addEventListener('click', () => { leftLostUntil = performance.now() + 500; });
 document.querySelector('#lose-right')!.addEventListener('click', () => { rightLostUntil = performance.now() + 500; });
+document.querySelector('#flip-left')!.addEventListener('click', () => { wrist.rotation.y = wrist.rotation.y ? 0 : Math.PI; });
 document.querySelector('#restart')!.addEventListener('click', start);
 start();
 renderer.setAnimationLoop((now) => {
   left.visible = wrist.visible = now >= leftLostUntil;
   right.visible = tip.visible = now >= rightLostUntil;
   const noise = jitter.checked ? Math.sin(now * 0.11) * 0.008 : 0;
-  wrist.position.set(-0.08 + noise, 1.37 + noise * 0.6, camera.position.z - Number(distance.value) / 100 + noise);
+  wrist.position.set(-0.26 + noise, 1.37 + noise * 0.6, camera.position.z - Number(distance.value) / 100 + noise);
   rig.updateMatrixWorld(true);
   posePointer();
   panel.update(down && mode.value === 'pinch' ? frame : undefined, now);

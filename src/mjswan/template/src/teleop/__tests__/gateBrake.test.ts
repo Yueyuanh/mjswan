@@ -4,11 +4,16 @@ import { GateBrake } from '../../../../../../pikachu/browser/gate_brake';
 const stopped = { rootLinVel: [0, 0, 0], rootAngVel: [0, 0, 0], rootQuat: [1, 0, 0, 0] };
 const moving = { ...stopped, rootLinVel: [0.5, 0, 0] };
 
-describe('moving biped to crawl', () => {
-  it('keeps up and interior transitions unchanged', () => {
+describe('moving biped to crawl and crawl to biped', () => {
+  it('keeps interior transitions unchanged', () => {
+    const brake = new GateBrake();
+    expect(brake.update(0, 0, 0.5, moving)).toBe('ready');
+    expect(brake.update(0, 1, 0.5, moving)).toBe('ready');
+  });
+
+  it('leaves crawl-to-biped settling to the native-aligned orchestrator', () => {
     const brake = new GateBrake();
     expect(brake.update(0, 1, 0, moving)).toBe('ready');
-    expect(brake.update(0, 0, 0.5, moving)).toBe('ready');
   });
 
   it('continues braking with a zero command until measured velocity stays low', () => {

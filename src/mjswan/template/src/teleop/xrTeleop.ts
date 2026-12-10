@@ -1,7 +1,7 @@
 import type { MjswanEngine, XrMove, XrPanelConfig } from '../engine';
 import { crawlLimits } from './crawlLimits';
 import { XR_GUIDE } from './xrGuide';
-import { XR_TELEOP_PAGES } from './xrPages';
+import { XR_TELEOP_PAGES, skyboxPages, type SkyboxOption } from './xrPages';
 
 const AXES = ['twist:lin_vel_x', 'twist:lin_vel_y', 'twist:ang_vel_z'] as const;
 const ROBOT: Record<string, readonly [number, number]> = {
@@ -15,16 +15,21 @@ export function installXrTeleop(
   project: () => string | null,
   reference: () => boolean,
   cycleSkin: () => void = () => {},
+  skybox?: { options: readonly SkyboxOption[]; select(id: string): void },
 ): () => void {
   let held: string | null = null;
   let transitioning = false;
   const speeds = [0, 0, 0];
-  const stop = () => {
-    held = null;
-    speeds.fill(0);
+  const zeroRobot = () => {
     for (const id of AXES) {
       if (engine.getState().commands.some((command) => command.id === id)) engine.commands.set(id, 0);
     }
+  };
+  const stop = () => {
+    const driving = held !== null && !held.startsWith('view:');
+    held = null;
+    speeds.fill(0);
+    if (driving) zeroRobot();
     engine.xr.move({ forward: 0, right: 0, turn: 0 });
   };
   const progress = (event: Event) => {
@@ -38,26 +43,29 @@ export function installXrTeleop(
 
   const panel: XrPanelConfig = {
     recenterOnEntry: true,
-    openOnEntry: true,
+    openOnEntry: false,
     guide: XR_GUIDE,
-    pages: XR_TELEOP_PAGES,
+    pages: [...XR_TELEOP_PAGES, ...skyboxPages(skybox?.options ?? [])],
     onAction: (id, pressed) => {
       if (!pressed) { if (id === held) stop(); return; }
-      stop();
-      if (id === 'stop') return;
+      if (held) stop();
+      if (id === 'stop') { engine.xr.cancelFetch(); zeroRobot(); return; }
+      if (id.startsWith('sky:')) { skybox?.select(id.slice(4)); return; }
       if (id === 'skin') { cycleSkin(); return; }
       if (id === 'near') { engine.xr.recenter(); return; }
       if (id === 'exit') { void engine.xr.exit().catch(console.warn); return; }
-      if (id === 'reset') { if (!reference()) engine.reset(); return; }
+      if (id === 'reset') { if (!reference()) { engine.xr.cancelFetch(); engine.reset(); } return; }
       if (reference() || transitioning) {
         if (!id.startsWith('view:')) return;
       }
       if (id === 'biped' || id === 'crawl') {
+        engine.xr.cancelFetch(); zeroRobot();
         if (engine.getState().commands.some((command) => command.id === 'posture:biped')) {
           engine.commands.set('posture:biped', id === 'biped' ? 1 : 0);
         }
         return;
       }
+      if (ROBOT[id]) { engine.xr.cancelFetch(); zeroRobot(); }
       held = id;
       if (id.startsWith('view:')) {
         if (id === 'view:up' || id === 'view:down') {
@@ -80,7 +88,7 @@ export function installXrTeleop(
     const next = state.xrSessions.some((session) => session.active);
     const changed = next !== active;
     active = next;
-    if (changed || (state.loading && held)) stop();
+    if (held && (changed || state.loading)) stop();
   });
   const timer = window.setInterval(() => {
     if (!held || held.startsWith('view:')) return;
@@ -106,6 +114,7 @@ export function installXrTeleop(
   return () => {
     window.clearInterval(timer);
     unsubscribe();
+    if (held) stop();
     window.removeEventListener('pikachu-gate-progress', progress);
     window.removeEventListener('pikachu-gate-reset', reset);
     engine.xr.setPanel(null);

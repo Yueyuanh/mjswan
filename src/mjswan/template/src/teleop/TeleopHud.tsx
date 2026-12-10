@@ -1,4 +1,5 @@
-import { Box, Divider, Flex, Paper, Text } from '@mantine/core';
+import { ActionIcon, Box, Divider, Flex, Group, Paper, Text } from '@mantine/core';
+import { IconX } from '@tabler/icons-react';
 
 /** One key, filled while it is held. */
 function Keycap({ label, pressed = false }: { label: string; pressed?: boolean }) {
@@ -41,6 +42,8 @@ export function TeleopHud({
   hasPosture,
   biped,
   transitioning,
+  embedded = false,
+  onClose,
 }: {
   held: ReadonlySet<string>;
   vx: number;
@@ -49,6 +52,8 @@ export function TeleopHud({
   hasPosture: boolean;
   biped: boolean;
   transitioning: boolean;
+  embedded?: boolean;
+  onClose?: () => void;
 }) {
   const posture = transitioning
     ? `Switching to ${biped ? 'biped' : 'crawl'}…`
@@ -57,22 +62,44 @@ export function TeleopHud({
       : 'Crawl';
   return (
     <Paper
-      withBorder
-      radius="sm"
-      shadow="sm"
-      style={{
-        position: 'absolute',
-        top: '1em',
-        left: '1em',
-        zIndex: 5,
-        padding: '0.6em 0.75em',
-        pointerEvents: 'none',
-        background: 'color-mix(in srgb, var(--mantine-color-body) 78%, transparent)',
-        backdropFilter: 'blur(8px)',
-        fontSize: '0.8rem',
-        lineHeight: 1.2,
-      }}
+      className={embedded ? 'glass-panel' : undefined}
+      withBorder={!embedded}
+      radius={embedded ? undefined : 'sm'}
+      shadow={embedded ? undefined : 'sm'}
+      p={embedded ? 10 : undefined}
+      style={
+        embedded
+          ? {
+              width: 320,
+              maxWidth: '100%',
+              pointerEvents: 'auto',
+              fontSize: '0.8rem',
+              lineHeight: 1.2,
+            }
+          : {
+              position: 'absolute',
+              top: '1em',
+              left: '1em',
+              zIndex: 5,
+              padding: '0.6em 0.75em',
+              pointerEvents: onClose ? 'auto' : 'none',
+              background: 'color-mix(in srgb, var(--mantine-color-body) 78%, transparent)',
+              backdropFilter: 'blur(8px)',
+              fontSize: '0.8rem',
+              lineHeight: 1.2,
+            }
+      }
     >
+      {onClose && (
+        <Group justify="space-between" mb={6} wrap="nowrap">
+          <Text size="xs" fw={650} style={{ letterSpacing: '0.01em' }}>
+            快捷键提示
+          </Text>
+          <ActionIcon size="xs" variant="subtle" color="gray" aria-label="关闭快捷键提示" onClick={onClose}>
+            <IconX size={13} />
+          </ActionIcon>
+        </Group>
+      )}
       <Flex gap="0.6em" align="flex-start">
         <Box style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
           <Flex gap={2}>

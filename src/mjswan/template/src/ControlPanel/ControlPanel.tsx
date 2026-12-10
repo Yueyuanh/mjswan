@@ -33,6 +33,12 @@ import { LabeledInput } from './LabeledInput';
 import { CommandSection } from './CommandSection';
 import { CameraFeedsSection } from './CameraFeedsSection';
 import { GraphicsSection } from './GraphicsSection';
+import { SkyboxSection } from './SkyboxSection';
+import { SafetySection } from './SafetySection';
+import { SmartControlSection } from './SmartControlSection';
+import { FsmSection } from './FsmSection';
+import type { V038ControlsBinding } from '../teleop/useV038Controller';
+import type { SkyboxMenu } from '../teleop/useSkyboxes';
 import { InteractionSection } from './InteractionSection';
 import { WebXrSection } from './WebXrSection';
 import { SliderRow } from './SliderRow';
@@ -64,6 +70,12 @@ export interface SelectOption {
 }
 
 interface ControlPanelProps {
+  skybox?: SkyboxMenu;
+  v038?: V038ControlsBinding | null;
+  showTeleopHud?: boolean;
+  onShowTeleopHudChange?: (show: boolean) => void;
+  groundFriction?: number;
+  onGroundFrictionChange?: (mu: number) => void;
   reference?: { enabled: boolean; names: string[]; selected: string | null; playing: boolean;
     onEnable: (enabled: boolean) => void; onSelect: (name: string | null) => void; onPlaying: (playing: boolean) => void };
   visible: boolean;
@@ -882,22 +894,6 @@ function ControlPanel(props: ControlPanelProps) {
             </CommandSection>
           )}
 
-          {reference && (
-            <CommandSection label="Reference" expandByDefault={true}>
-              <Stack gap="xs" px="xs" pb="xs">
-                <Checkbox label="Enable Reference" size="xs" checked={reference.enabled}
-                  onChange={(event) => reference.onEnable(event.currentTarget.checked)} />
-                {reference.enabled && <>
-                  <Select label="Motion" data={reference.names} value={reference.selected} size="xs"
-                    onChange={reference.onSelect} searchable allowDeselect={false} />
-                  <Button size="xs" variant="light" fullWidth onClick={() => reference.onPlaying(!reference.playing)}>
-                    {reference.playing ? 'Pause' : 'Play'}
-                  </Button>
-                </>}
-              </Stack>
-            </CommandSection>
-          )}
-
           {/* mjlab's Scene section, as the build recorded its declaration. */}
           {viewerGui && viewerGui.length > 0 && (
             <ViewerGuiSection
@@ -935,7 +931,81 @@ function ControlPanel(props: ControlPanelProps) {
             />
           )}
 
+          {/* V038 Pilot: Display toggles, Safety, Smart Control, and FSM */}
+          {props.v038 && (
+            <>
+              <CommandSection label="悬浮窗显示" expandByDefault={false}>
+                <Stack gap={6} px={10} py={4}>
+                  {props.onShowTeleopHudChange && (
+                    <Checkbox
+                      size="xs"
+                      label="左上角快捷键提示"
+                      checked={Boolean(props.showTeleopHud)}
+                      onChange={(e) => props.onShowTeleopHudChange!(e.currentTarget.checked)}
+                    />
+                  )}
+                  <Checkbox
+                    size="xs"
+                    label="左上角状态机悬浮窗"
+                    checked={props.v038.showFloatingFsm}
+                    onChange={(e) => props.v038!.setShowFloatingFsm(e.currentTarget.checked)}
+                  />
+                  <Checkbox
+                    size="xs"
+                    label="左上角安全监看悬浮窗"
+                    checked={props.v038.showFloatingSafety}
+                    onChange={(e) => props.v038!.setShowFloatingSafety(e.currentTarget.checked)}
+                  />
+                </Stack>
+              </CommandSection>
+              <SafetySection
+                safety={props.v038.snapshot.safety}
+                showFloatingWatch={props.v038.showFloatingSafety}
+                onShowFloatingWatchChange={props.v038.setShowFloatingSafety}
+                onEnabledChange={(en) => props.v038!.controller.setSafetyEnabled(en)}
+                onManualDamping={() => props.v038!.controller.requestManualDamping()}
+                onRestart={() => props.v038!.controller.restartSimulation()}
+              />
+              <SmartControlSection
+                fsm={props.v038.snapshot.fsm}
+                latched={props.v038.snapshot.safety.latched}
+                onAutoIdleChange={(en) => props.v038!.controller.setAutoIdle(en)}
+                onAutoRecoveryChange={(en) => props.v038!.controller.setAutoRecovery(en)}
+                onStartupBiped={() => props.v038!.controller.requestStartup('biped')}
+                onStartupCrawl={() => props.v038!.controller.requestStartup('crawl')}
+                onShutdown={() => props.v038!.controller.requestShutdown()}
+                onRecovery={() => props.v038!.controller.requestRecovery(true)}
+                onGetup={() => props.v038!.controller.requestGetup()}
+                onRequestMotion={(g, idx) => props.v038!.controller.requestMotion(g, idx)}
+              />
+              <FsmSection
+                fsm={props.v038.snapshot.fsm}
+                showFloatingFsm={props.v038.showFloatingFsm}
+                onShowFloatingFsmChange={props.v038.setShowFloatingFsm}
+              />
+              {props.groundFriction !== undefined && props.onGroundFrictionChange && (
+                <CommandSection label="地面 · 摩擦力" expandByDefault>
+                  <Stack gap={4} px={10} py={4}>
+                    <SliderRow
+                      id="ground-friction"
+                      label="地面摩擦系数 μ"
+                      value={props.groundFriction}
+                      min={0.2}
+                      max={2}
+                      step={0.01}
+                      onChange={props.onGroundFrictionChange}
+                    />
+                    <Text size="xs" c="dimmed" style={{ fontSize: '0.7rem' }}>
+                      越小越滑，越大越抓地（范围 0.20~2.00），重置后保留。
+                    </Text>
+                  </Stack>
+                </CommandSection>
+              )}
+            </>
+          )}
+
           {/* Scene-level, so below the policy's controls and above the reset. */}
+          {props.skybox && <SkyboxSection skybox={props.skybox} />}
           {onInteractionModeChange && onInteractionParamChange && (
             <InteractionSection
               modes={interactions}

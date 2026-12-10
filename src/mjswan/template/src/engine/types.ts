@@ -9,6 +9,8 @@ import type { CameraView, ViewerConfig } from '../core/engine/viewer_config';
 import type { TerrainData } from '../core/event/EventBase';
 import type { Bytes } from '../core/utils/bytes';
 import type { ArchiveLimits } from '../core/utils/mjzLoader';
+import type { ScenePose } from '../core/xr/scenePose';
+export type { ScenePose };
 
 export type { ArchiveLimits };
 import type { SplatTransform } from '../core/scene/splat';
@@ -144,6 +146,8 @@ export interface CameraControls {
  * `loadScene`, which draws that scene as it says.
  */
 export interface GraphicsControls {
+  /** Draw a panorama and its projected floor, or black with model floors for null. Survives scene loads. */
+  setBackground(image: Bytes | null): Promise<void>;
   /** Change some settings; a value the engine cannot draw is ignored with a warning. */
   set(input: GraphicsInput): void;
   /** Back to the loaded scene's own settings. */
@@ -430,6 +434,9 @@ export interface PreviewControls {
 export type { XrPanelConfig, XrPanelPage, XrPanelButton, XrMove } from '../core/xr/panel';
 
 export interface XrControls {
+  /** Install a hand-thrown viewer prop and its host-owned navigation commands. */
+  setFetchTool(config: import('../core/xr/fetchTool').XrFetchConfig | null): Promise<void>;
+  cancelFetch(): void;
   /**
    * Start a session. Call it from the click that asks for one: the browser grants a session
    * only inside a user gesture. Resolves once the headset shows the scene: after any scene or
@@ -500,6 +507,35 @@ export interface CreateEngineOptions {
   archive?: ArchiveLimits;
 }
 
+export interface ControlStepContext {
+  readonly dt: number;
+  readonly time: number;
+  readonly rootPos: Float32Array;
+  readonly rootQuat: Float32Array;
+  readonly rootLinVelW: Float32Array;
+  readonly rootAngVelB: Float32Array;
+  readonly imuQuat: Float32Array;
+  readonly imuAngVel: Float32Array;
+  readonly imuMountQuat: Float32Array;
+  readonly jointPos: Float32Array;
+  readonly jointVel: Float32Array;
+  readonly jointLimitsLo: Float32Array;
+  readonly jointLimitsHi: Float32Array;
+  readonly actuatorForce: Float32Array;
+  readonly actuatorForceLimit: Float32Array;
+  readonly baseAction: Float32Array;
+  readonly fresh: boolean;
+  setActuatorDamping(damped: boolean): void;
+  setCommand(id: string, value: number): void;
+  getCommand(group: string): Float32Array;
+}
+
+export interface ControlStepHook {
+  beforeStep?(ctx: ControlStepContext): Promise<void> | void;
+  onStep(ctx: ControlStepContext): Promise<Float32Array | null> | Float32Array | null;
+  onReset?(): void;
+}
+
 /** A headless, instance-scoped simulation engine. Create with {@link createEngine}. */
 export interface MjswanEngine {
   // content — verbs match switch cost
@@ -510,9 +546,17 @@ export interface MjswanEngine {
   setMotion(name: string | null): Promise<boolean>;     // live; returns whether accepted
   /** Live-update the current splat's placement (dev calibration; no reload). */
   calibrateSplat(transform: SplatTransform): void;
+  /** Optional 50 Hz host control-step hook (for safety supervisors and multi-policy orchestrators). */
+  setControlStepHook(hook: ControlStepHook | null): void;
+  /** Adjust static ground tangential friction μ (persists across resets). */
+  setGroundFriction(mu: number): void;
+  getGroundFriction(): number | null;
 
   /** Write a named kinematic pose while the engine is paused. Quaternion is xyzw. */
   setKinematicPose(pose: { root_pos: number[]; root_quat: number[]; joint_pos: Record<string, number> }): void;
+  /** Transport-free pose snapshots for a paused remote observer. */
+  readScenePose(): ScenePose | null;
+  applyScenePose(pose: ScenePose, followView: boolean): void;
 
   // playback
   play(): void;

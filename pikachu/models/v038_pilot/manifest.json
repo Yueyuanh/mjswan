@@ -3,27 +3,43 @@
   "status": "local-preview-only",
   "sha256": {
     "biped.onnx": "1448bb7aa36a85dad7f2afc0c69cbad0b93de369b07f30158b7a92d9d8615ebc",
-    "crawl.onnx": "5815286714eea94ef98e7896053a8e6d8fde1bd6dce1aed66380bda7d01f4e1c",
+    "crawl.onnx": "39fb08a026a7d1ecaa7aab82859d01d704771f95b7071fc1873175830a432af7",
     "transition_down.onnx": "a61fbb6ea0726b45feb105f322e26e597315b05f35079506aaadb57ae425ff94",
     "transition_up.onnx": "79e8eef6da54a6f9f561a3dfd695f1bd2a3d865243bf9ee98ffeacbfbca04c62"
+  },
+  "extended": {
+    "recovery": {
+      "file": "extended/recovery.onnx",
+      "source": "pre_train/rsl_rl/pikachu_v038/pilot/postures/recovery/2026-12-09_11-24-47_E01-R02-26-12-09-recovery-dr-v2/exports/model_1998.onnx",
+      "sha256": "917ebc1183c2843496930cfecbb2367dc72c882f412d39108650610f6c9ab735"
+    },
+    "getup": {
+      "file": "extended/getup.onnx",
+      "source": "pre_train/rsl_rl/pikachu_v038/pilot/postures/getup/2026-12-09_15-11-48_E02-R02-26-12-09-getup-dr-flatfeet/exports/model_3295.onnx",
+      "sha256": "1d68e8a4a9a089952c00a98de7f881f900bc84327f9d62723bde0fbc2a722044"
+    },
+    "motion_biped": {
+      "file": "extended/motion_biped.onnx",
+      "source": "pre_train/rsl_rl/pikachu_v038/pilot/postures/motions/biped/motion-biped-6skill-ppo-e02/exports/student_biped_6skill_ppo_npz_free.onnx",
+      "sha256": "0129f3b32c4d346c9d06bdf1a8f294ba888d56c96cd6c62e596f44e6f4f0ccb4"
+    },
+    "motion_crawl": {
+      "file": "extended/motion_crawl.onnx",
+      "source": "pre_train/rsl_rl/pikachu_v038/pilot/distill/motion-crawl/exports/student_crawl_6skill_distill_npz_free.onnx",
+      "sha256": "541a27712435b056c35614c112da07e9760e722be0fe81cba95d15a048647a47"
+    },
+    "getup_getdown": {
+      "file": "extended/getup_getdown.onnx",
+      "source": "pre_train/rsl_rl/pikachu_v038/pilot/distill/getup-getdown/exports/student_getup_getdown_ppo_iter6000_npz_free.onnx",
+      "sha256": "5df58203ef54e0f3afbd99258d2a0c24b1121c18514fa00536496b0eaac22c5f"
+    }
   },
   "checkpoints": {
     "biped": {
       "task_id": "Mjlab-Velocity-Flat-Pikachu-V038-Biped-Stand-Hold",
       "path": "pre_train/rsl_rl/pikachu_v038/pilot/velocity-flat/biped-stand-hold-e08-23dof/E08-R01-26-11-30/model_999.pt",
       "sha256": "c664bd1d48d9bfa14b39084c3c06f017301f43858fe0f2ee6414ec4473f3534b",
-      "validation": {
-        "checkpoint_sha256": "c664bd1d48d9bfa14b39084c3c06f017301f43858fe0f2ee6414ec4473f3534b",
-        "onnx_sha256": "1448bb7aa36a85dad7f2afc0c69cbad0b93de369b07f30158b7a92d9d8615ebc",
-        "consumer_sha256": "1448bb7aa36a85dad7f2afc0c69cbad0b93de369b07f30158b7a92d9d8615ebc",
-        "obs_dim": 87,
-        "action_dim": 23,
-        "max_abs_error": 2.1457672119140625e-05,
-        "atol": 0.0001,
-        "rtol": 0.001,
-        "reference": "actual deterministic actor forward including custom residual; standing/moving boundary inputs included",
-        "code_commit": "4156f04b5efce2e73a0618ad6697fcc4e22d9d26"
-      },
+      "behavior": "explicit user-selected final999; locomotion not passed",
       "default_joint_pos": [
         0.0,
         -0.9250245035569946,
@@ -76,21 +92,10 @@
       ]
     },
     "crawl": {
-      "task_id": "Mjlab-Velocity-Flat-Pikachu-V038-Crawl-Scratch",
-      "path": "pre_train/rsl_rl/pikachu_v038/pilot/velocity-flat/crawl-scratch-e01-23dof/E01-R01-26-11-27/model_2999.pt",
-      "sha256": "d3afbea063615e96020b7fa34562b786a6f3a3bdeb11b44d7b1ca5ccfbd7cd46",
-      "validation": {
-        "checkpoint_sha256": "d3afbea063615e96020b7fa34562b786a6f3a3bdeb11b44d7b1ca5ccfbd7cd46",
-        "onnx_sha256": "5815286714eea94ef98e7896053a8e6d8fde1bd6dce1aed66380bda7d01f4e1c",
-        "consumer_sha256": "5815286714eea94ef98e7896053a8e6d8fde1bd6dce1aed66380bda7d01f4e1c",
-        "obs_dim": 83,
-        "action_dim": 23,
-        "max_abs_error": 1.52587890625e-05,
-        "atol": 0.0001,
-        "rtol": 0.001,
-        "reference": "actual deterministic actor forward including custom residual; standing/moving boundary inputs included",
-        "code_commit": "4156f04b5efce2e73a0618ad6697fcc4e22d9d26"
-      },
+      "task_id": "Mjlab-Velocity-Flat-Pikachu-V038-Crawl-Posture-Refine",
+      "path": "pre_train/rsl_rl/pikachu_v038/pilot/velocity-flat/crawl-posture-refine-e03-23dof/E03-R01-26-12-07/model_2250.pt",
+      "sha256": "104f87e8c8e5d34ee1a84a3ad82cfe633fde99ab6107e1e45f1285ac10bf2254",
+      "behavior": "explicit user-selected crawl posture-refine E03-R01-26-12-07 model_2250",
       "default_joint_pos": [
         2.121661438427789,
         -1.4922599999999997,
@@ -146,18 +151,7 @@
       "task_id": "Mjlab-Tracking-Flat-Pikachu-V038-Down-Stand225",
       "path": "pre_train/rsl_rl/pikachu_v038/pilot/tracking-flat/transition-down-stand225-e03-23dof/E03-R01-26-11-30/model_250.pt",
       "sha256": "f3c5754908a088b62b403d85e167112cb6e037ebe02acaf1863c68a78255e294",
-      "validation": {
-        "checkpoint_sha256": "f3c5754908a088b62b403d85e167112cb6e037ebe02acaf1863c68a78255e294",
-        "onnx_sha256": "a61fbb6ea0726b45feb105f322e26e597315b05f35079506aaadb57ae425ff94",
-        "consumer_sha256": "a61fbb6ea0726b45feb105f322e26e597315b05f35079506aaadb57ae425ff94",
-        "obs_dim": 130,
-        "action_dim": 23,
-        "max_abs_error": 7.62939453125e-05,
-        "atol": 0.0001,
-        "rtol": 0.001,
-        "reference": "actual deterministic actor forward including custom residual; standing/moving boundary inputs included",
-        "code_commit": "4156f04b5efce2e73a0618ad6697fcc4e22d9d26"
-      },
+      "behavior": "diagnostic only; endpoint hold failed 0/20",
       "default_joint_pos": [
         0.0,
         -0.9250245035569946,
@@ -213,18 +207,7 @@
       "task_id": "Mjlab-Tracking-Flat-Pikachu-V038-Up-Stand225",
       "path": "pre_train/rsl_rl/pikachu_v038/pilot/tracking-flat/transition-up-stand225-e03-23dof/E03-R01-26-11-30/model_999.pt",
       "sha256": "2afd396cbbb60971c03fff2207cbba19ffdcff0b62e40e884d2aa45c9c46e564",
-      "validation": {
-        "checkpoint_sha256": "2afd396cbbb60971c03fff2207cbba19ffdcff0b62e40e884d2aa45c9c46e564",
-        "onnx_sha256": "79e8eef6da54a6f9f561a3dfd695f1bd2a3d865243bf9ee98ffeacbfbca04c62",
-        "consumer_sha256": "79e8eef6da54a6f9f561a3dfd695f1bd2a3d865243bf9ee98ffeacbfbca04c62",
-        "obs_dim": 130,
-        "action_dim": 23,
-        "max_abs_error": 9.1552734375e-05,
-        "atol": 0.0001,
-        "rtol": 0.001,
-        "reference": "actual deterministic actor forward including custom residual; standing/moving boundary inputs included",
-        "code_commit": "4156f04b5efce2e73a0618ad6697fcc4e22d9d26"
-      },
+      "behavior": "endpoint audit passed 20/20; held height 20.74 cm vs 22.5 cm target",
       "default_joint_pos": [
         0.0,
         -0.9250245035569946,
@@ -277,134 +260,6 @@
       ]
     }
   },
-  "native_source_commit": "1a81ed1fe366fe5c58da1e76e2101910ba154e77",
-  "native_validation": {
-    "execution_status": "completed",
-    "nominal_cases_completed": 8,
-    "nominal_cases_passed": 6,
-    "recommended": false,
-    "cases": [
-      {
-        "consumer": "sim2sim",
-        "scenario": "biped_hold",
-        "summary": "evaluation/sim2sim/biped_hold/metrics/metrics_sim2sim_biped_hold_50hz.summary.json",
-        "summary_sha256": "1cd1605a95160751ee3b7cd5653741b208332d693334aa837e2109b5d6ba883e",
-        "video": "evaluation/sim2sim/biped_hold/evaluation/video/fixed__metrics_sim2sim_biped_hold_50hz.mp4",
-        "video_sha256": "9dec567645c1113b7d9536e62a5ae4db03eb0d6c9fbca53953a1d865eaee3e3b",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.22462791562080384,
-        "actual_vx_final2s": -4.612880443346512e-06
-      },
-      {
-        "consumer": "sim2sim",
-        "scenario": "crawl_forward",
-        "summary": "evaluation/sim2sim/crawl_forward/metrics/metrics_sim2sim_crawl_forward_50hz.summary.json",
-        "summary_sha256": "f2d1c83399206c20b1e06dc097f0b72df04cd675f2021a9fc88e4f622e51fcaf",
-        "video": "evaluation/sim2sim/crawl_forward/evaluation/video/fixed__metrics_sim2sim_crawl_forward_50hz.mp4",
-        "video_sha256": "eedb4d0762521342f982937426ceafc7028345179b6166cd40d4e7d5a1f2192e",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.22651848763227464,
-        "actual_vx_final2s": 0.38906043767929077
-      },
-      {
-        "consumer": "sim2sim",
-        "scenario": "down_cycle",
-        "summary": "evaluation/sim2sim/down_cycle/metrics/metrics_sim2sim_down_cycle_50hz.summary.json",
-        "summary_sha256": "550e2144197ee13032db4020b18a301c8dbddc5e501adafd4dfce638d667c113",
-        "video": "evaluation/sim2sim/down_cycle/evaluation/video/fixed__metrics_sim2sim_down_cycle_50hz.mp4",
-        "video_sha256": "a4c2ed35df5e1d5262d75129e0fa96d714c5c878ad42ded78bed318905a68597",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.22644096374511719,
-        "actual_vx_final2s": 0.3892056283354759
-      },
-      {
-        "consumer": "sim2sim",
-        "scenario": "up_cycle",
-        "summary": "evaluation/sim2sim/up_cycle/metrics/metrics_sim2sim_up_cycle_50hz.summary.json",
-        "summary_sha256": "92172e8f7f2bec838e39e106da27316c611295f35a61130e75a305e78356604a",
-        "video": "evaluation/sim2sim/up_cycle/evaluation/video/fixed__metrics_sim2sim_up_cycle_50hz.mp4",
-        "video_sha256": "1b300bebd96fb58bd136cebcf865bd1f8d843b67c3c90973e8b86ad133b30e83",
-        "behavior_passed": false,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": false,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.2258393198251724,
-        "actual_vx_final2s": -0.0006945428145468213
-      },
-      {
-        "consumer": "sim2sim_gate",
-        "scenario": "biped_hold",
-        "summary": "evaluation/sim2sim_gate/biped_hold/metrics/metrics_sim2sim_gate_biped_hold_50hz.summary.json",
-        "summary_sha256": "7b3d69a279c5c126e79340c9be8a1a7f31b3b20d25798342833b6376d57fc7dc",
-        "video": "evaluation/sim2sim_gate/biped_hold/evaluation/video/fixed__metrics_sim2sim_gate_biped_hold_50hz.mp4",
-        "video_sha256": "d3b9fe8eb4150989a111e1302c05128f4d7b9c59794ef4af7812ffd90c0f602c",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.22462791532278062,
-        "actual_vx_final2s": -4.623951604116882e-06
-      },
-      {
-        "consumer": "sim2sim_gate",
-        "scenario": "crawl_forward",
-        "summary": "evaluation/sim2sim_gate/crawl_forward/metrics/metrics_sim2sim_gate_crawl_forward_50hz.summary.json",
-        "summary_sha256": "e2409eb285e1c7e0ba9c7f5289fd974bb2f0f8e551817c6524e9d41aaa7f9daa",
-        "video": "evaluation/sim2sim_gate/crawl_forward/evaluation/video/fixed__metrics_sim2sim_gate_crawl_forward_50hz.mp4",
-        "video_sha256": "64f7cd5e478f61d1b995d66708c33c0a4ae488ae363386c98b28b3305bfedf3a",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.2264471971988678,
-        "actual_vx_final2s": 0.38933772295713426
-      },
-      {
-        "consumer": "sim2sim_gate",
-        "scenario": "down_cycle",
-        "summary": "evaluation/sim2sim_gate/down_cycle/metrics/metrics_sim2sim_gate_down_cycle_50hz.summary.json",
-        "summary_sha256": "e2c8cb2398aaa108e10011b35dbf36a3d9f0d1b8c611e1d036782b4f15f49bd8",
-        "video": "evaluation/sim2sim_gate/down_cycle/evaluation/video/fixed__metrics_sim2sim_gate_down_cycle_50hz.mp4",
-        "video_sha256": "5ee81081615b33f1fbf793d6403191b21716d7a912f88b42e5c68a9edf9b74aa",
-        "behavior_passed": true,
-        "survival": true,
-        "endpoint_quality": true,
-        "command_response": true,
-        "actuator_guardrail": true,
-        "last_second_height_m": 0.22642790734767915,
-        "actual_vx_final2s": 0.38916360050439835
-      },
-      {
-        "consumer": "sim2sim_gate",
-        "scenario": "up_cycle",
-        "summary": "evaluation/sim2sim_gate/up_cycle/metrics/metrics_sim2sim_gate_up_cycle_50hz.summary.json",
-        "summary_sha256": "6e41f9b38aeea88594598eb5b6e7bfc5ff3998b7ef8f216e24c2057c8e2b0bbc",
-        "video": "evaluation/sim2sim_gate/up_cycle/evaluation/video/fixed__metrics_sim2sim_gate_up_cycle_50hz.mp4",
-        "video_sha256": "438035dea91fc383c016d74e68818819a40888c8648f64d1bf97394980b7c27f",
-        "behavior_passed": false,
-        "survival": false,
-        "endpoint_quality": false,
-        "command_response": false,
-        "actuator_guardrail": false,
-        "last_second_height_m": 0.15878798604011535,
-        "actual_vx_final2s": -0.015703439228236676
-      }
-    ]
-  },
+  "native_source_commit": "6a7333dc942ec0f93efa8e7792355f0ada608450",
   "source": "pre_train/rsl_rl/pikachu_v038/pilot"
 }

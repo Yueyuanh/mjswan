@@ -344,6 +344,20 @@ describe('HandMocap against the real WASM', () => {
     return { mjModel, mjData, hand, mocap, bodyOf };
   }
 
+  it('keeps WASM memory bounded while repeatedly reading live contacts', () => {
+    const { mjModel, mjData, mocap } = setup();
+    try {
+      for (let i = 0; i < 100; i++) mujoco.mj_step(mjModel, mjData);
+      expect(mjData.ncon).toBeGreaterThan(0);
+      for (let i = 0; i < 32; i++) mocap.update(mjModel, mjData);
+      const before = mjData.qpos.buffer.byteLength;
+      for (let i = 0; i < 12000; i++) mocap.update(mjModel, mjData);
+      expect(mjData.qpos.buffer.byteLength - before).toBeLessThan(2 * 1024 * 1024);
+    } finally {
+      mocap.clear(); mjData.delete(); mjModel.delete();
+    }
+  });
+
   // The bone table's length is a nominal adult hand. A wearer's is not, and a capsule
   // that keeps the nominal one has its ends somewhere other than on the joints.
   it.each([
@@ -427,13 +441,16 @@ describe('HandMocap against the real WASM', () => {
     // The scene's own cube resting on its floor is fine; two hand bones touching is not.
     const handBodies = new Set(HAND_SEGMENTS.map((seg) => bodyOf(seg.to)));
     const selfPairs: string[] = [];
-    for (let c = 0; c < mjData.ncon; c++) {
-      const contact = mjData.contact.get(c);
-      if (!contact) continue;
-      const [b1, b2] = [contact.geom1, contact.geom2].map((g: number) => mjModel.geom_bodyid[g]);
-      contact.delete();
-      if (handBodies.has(b1) && handBodies.has(b2)) selfPairs.push(`${b1}/${b2}`);
-    }
+    const contacts = mjData.contact;
+    try {
+      for (let c = 0; c < contacts.size(); c++) {
+        const contact = contacts.get(c);
+        if (!contact) continue;
+        const [b1, b2] = [contact.geom1, contact.geom2].map((g: number) => mjModel.geom_bodyid[g]);
+        contact.delete();
+        if (handBodies.has(b1) && handBodies.has(b2)) selfPairs.push(`${b1}/${b2}`);
+      }
+    } finally { contacts.delete(); }
     expect(selfPairs, 'the hand is colliding with itself').toEqual([]);
 
     for (const seg of HAND_SEGMENTS) {

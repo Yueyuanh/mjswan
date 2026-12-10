@@ -438,27 +438,29 @@ export class HandMocap {
   /** Per hand, the body it has the most geoms touching. */
   private touchedBodies(mjModel: MjModel, mjData: MjData): Map<number, number> {
     const touches = new Map<number, Map<number, Set<number>>>();
-    for (let c = 0; c < mjData.ncon; c++) {
-      const contact = mjData.contact.get(c);
-      if (!contact) continue;
-      const geom1: number = contact.geom1;
-      const geom2: number = contact.geom2;
-      // An embind handle, not a view: it has to be released or the WASM heap grows.
-      contact.delete();
-      const hand1 = this.handOfGeom.get(geom1);
-      const hand2 = this.handOfGeom.get(geom2);
-      const handFirst = hand1 !== undefined;
-      // Hand against hand, or neither: a grab needs exactly one side to be the hand.
-      if (handFirst === (hand2 !== undefined)) continue;
-      const hand = hand1 ?? (hand2 as number);
-      const body: number = mjModel.geom_bodyid[handFirst ? geom2 : geom1];
-      if (body === 0) continue;
-      const byBody = touches.get(hand) ?? new Map<number, Set<number>>();
-      touches.set(hand, byBody);
-      const geoms = byBody.get(body) ?? new Set<number>();
-      byBody.set(body, geoms);
-      geoms.add(handFirst ? geom1 : geom2);
-    }
+    // Both the vector snapshot and each row are owned embind copies.
+    const contacts = mjData.contact;
+    try {
+      for (let c = 0; c < contacts.size(); c++) {
+        const contact = contacts.get(c);
+        if (!contact) continue;
+        let geom1: number, geom2: number;
+        try { geom1 = contact.geom1; geom2 = contact.geom2; }
+        finally { contact.delete(); }
+        const hand1 = this.handOfGeom.get(geom1);
+        const hand2 = this.handOfGeom.get(geom2);
+        const handFirst = hand1 !== undefined;
+        if (handFirst === (hand2 !== undefined)) continue;
+        const hand = hand1 ?? (hand2 as number);
+        const body: number = mjModel.geom_bodyid[handFirst ? geom2 : geom1];
+        if (body === 0) continue;
+        const byBody = touches.get(hand) ?? new Map<number, Set<number>>();
+        touches.set(hand, byBody);
+        const geoms = byBody.get(body) ?? new Set<number>();
+        byBody.set(body, geoms);
+        geoms.add(handFirst ? geom1 : geom2);
+      }
+    } finally { contacts.delete(); }
 
     return new Map(
       [...touches].map(([hand, byBody]) => [

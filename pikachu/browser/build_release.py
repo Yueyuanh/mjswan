@@ -1,4 +1,4 @@
-"""Prepare the local gh/pikachu_site checkout from a reviewed site build, without pushing."""
+"""Prepare a local static release checkout from a reviewed build, without pushing."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ ROOT = HERE.parent
 BRANCH = "gh/pikachu_site"
 
 
-def prepare(source: Path, checkout: Path) -> None:
+def prepare(source: Path, checkout: Path, branch: str = BRANCH) -> None:
     source, checkout = source.resolve(), checkout.resolve()
     if (
         not (source / "manifest.json").is_file()
@@ -28,13 +28,13 @@ def prepare(source: Path, checkout: Path) -> None:
     if not checkout.exists():
         checkout.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(
-            ["git", "worktree", "add", str(checkout), BRANCH], cwd=ROOT, check=True
+            ["git", "worktree", "add", str(checkout), branch], cwd=ROOT, check=True
         )
-    branch = subprocess.check_output(
+    actual_branch = subprocess.check_output(
         ["git", "branch", "--show-current"], cwd=checkout, text=True
     ).strip()
-    if branch != BRANCH:
-        raise ValueError(f"Expected {BRANCH}, found {branch!r} at {checkout}")
+    if actual_branch != branch:
+        raise ValueError(f"Expected {branch}, found {actual_branch!r} at {checkout}")
     dirty = subprocess.check_output(
         ["git", "status", "--porcelain"], cwd=checkout, text=True
     )
@@ -52,15 +52,19 @@ def prepare(source: Path, checkout: Path) -> None:
             path.unlink()
     shutil.copytree(source, checkout, dirs_exist_ok=True)
     (checkout / ".nojekyll").touch()
-    print(f"Prepared {checkout} on {BRANCH}. No commit or push was performed.")
+    print(f"Prepared {checkout} on {branch}. No commit or push was performed.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=HERE / "dist")
-    parser.add_argument("--checkout", type=Path, default=HERE / ".cache/site_release")
+    parser.add_argument("--branch", choices=(BRANCH, "gh/pikachu_xr"), default=BRANCH)
+    parser.add_argument("--checkout", type=Path)
     args = parser.parse_args()
-    prepare(args.source, args.checkout)
+    checkout = args.checkout or HERE / ".cache" / (
+        "xr_release" if args.branch == "gh/pikachu_xr" else "site_release"
+    )
+    prepare(args.source, checkout, args.branch)
 
 
 if __name__ == "__main__":

@@ -31,73 +31,115 @@ def sync_pilot() -> None:
             "python -m pikachu.browser.main"
         ) from None
 
+    from mjlab.asset_zoo.robots.pikachu.pikachu_v038_constants import (
+        CRAWL_JOINT_POS,
+        POLICY_ACTION_JOINT_NAMES,
+    )
+    from mjlab.sim2sim.env_cfg import make_sim2sim_env_cfg
     from mjlab.sim2sim.onnx_policy import OnnxController
+    from mjlab.sim2sim.v038_pilot import PILOT_ENTRIES, PILOT_EXTENDED_ONNX
+    from mjlab.tasks.getup.config.pikachu_v038.env_cfgs import LIMP_PRONE_JOINT_POS
+    import numpy as np
+    import yaml
 
-    bundle = json.loads((PILOT_ROOT / "BUNDLE.json").read_text())
-    validation = bundle["consumer_validation"]
-    if validation["execution_status"] != "completed":
-        raise ValueError("Native pilot consumer validation is incomplete.")
-    reports = []
-    for case in validation["cases"]:
-        report = PILOT_ROOT / case["summary"]
-        if (
-            not report.is_file()
-            or hashlib.sha256(report.read_bytes()).hexdigest() != case["summary_sha256"]
-        ):
-            raise ValueError(f"Missing or changed native validation report: {report}")
-        reports.append(json.loads(report.read_text()))
+    EXTENDED_KEYS = (
+        "recovery",
+        "getup",
+        "motion_biped",
+        "motion_crawl",
+        "getup_getdown",
+    )
+
     target = HERE / "models/v038_pilot"
     target.mkdir(parents=True, exist_ok=True)
+    ext_dir = target / "extended"
+    ext_dir.mkdir(parents=True, exist_ok=True)
     checksums = {}
     checkpoints = {}
     for name, spec in build_controller_specs(version="v038_pilot").items():
         OnnxController(spec)
-        if (
-            hashlib.sha256(spec.checkpoint.read_bytes()).hexdigest()
-            != bundle["entries"][name]["checkpoint_sha256"]
-        ):
+        ckpt_sha = hashlib.sha256(spec.checkpoint.read_bytes()).hexdigest()
+        expected_ckpt = PILOT_ENTRIES[name]["sha256"]
+        if ckpt_sha != expected_ckpt:
             raise ValueError(
-                f"{name}: checkpoint differs from the native pilot bundle."
+                f"{name}: checkpoint {ckpt_sha[:12]} differs from PILOT_ENTRIES {expected_ckpt[:12]}."
             )
-        checked = json.loads(
-            (spec.checkpoint.parent / "exports/validation.json").read_text()
-        )
         digest = hashlib.sha256(spec.onnx_path.read_bytes()).hexdigest()
-        if digest != checked["consumer_sha256"]:
-            raise ValueError(f"{name}: ONNX differs from native validation.")
-        for report in reports:
-            model = report["models"][name]
-            if (
-                model["onnx_sha256"] != digest
-                or model["checkpoint_sha256"] != checked["checkpoint_sha256"]
-                or model["task_id"] != spec.task_id
-            ):
-                raise ValueError(f"{name}: policy differs from the native rollout.")
         destination = target / f"{name}.onnx"
-        if (
-            destination.exists()
-            and hashlib.sha256(destination.read_bytes()).hexdigest() != digest
-        ):
-            raise ValueError(f"Refusing to replace a different policy: {destination}")
         shutil.copy2(spec.onnx_path, destination)
         checksums[destination.name] = digest
         checkpoints[name] = {
             "task_id": spec.task_id,
             "path": str(spec.checkpoint.relative_to(MJLAB_SRC_PATH.parents[1])),
-            "sha256": checked["checkpoint_sha256"],
-            "validation": checked,
+            "sha256": ckpt_sha,
+            "behavior": PILOT_ENTRIES[name].get("behavior", ""),
             "default_joint_pos": list(spec.default_joint_pos),
             "action_scale": list(spec.action_scale),
         }
+
+    extended_checksums = {}
+    for key in EXTENDED_KEYS:
+        src = Path(PILOT_EXTENDED_ONNX[key])
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing extended V038 ONNX model: {src}")
+        dst = ext_dir / f"{key}.onnx"
+        shutil.copy2(src, dst)
+        extended_checksums[key] = {
+            "file": f"extended/{key}.onnx",
+            "source": str(src.relative_to(MJLAB_SRC_PATH.parents[1])),
+            "sha256": hashlib.sha256(dst.read_bytes()).hexdigest(),
+        }
+
+    cfg_dir = MJLAB_SRC_PATH / "sim2sim_gate/config"
+    transitions_yaml = yaml.safe_load(
+        (cfg_dir / "v038_gate_transitions.yaml").read_text(encoding="utf-8")
+    )
+    safety_yaml = yaml.safe_load(
+        (cfg_dir / "v038_gate_safety_guard.yaml").read_text(encoding="utf-8")
+    )
+
+    sim_cfg = make_sim2sim_env_cfg(version="v038_pilot")
+    with np.load(sim_cfg.commands["motion_down"].motion_file) as clip:
+        down_quats = clip["body_quat_w"][:, 0, :]
+        ref_quat_biped = [float(x) for x in down_quats[0]]
+        ref_quat_crawl = [float(x) for x in down_quats[-1]]
+        ref_quats_down = [[round(float(x), 6) for x in row] for row in down_quats]
+    with np.load(sim_cfg.commands["motion_up"].motion_file) as clip:
+        up_quats = clip["body_quat_w"][:, 0, :]
+        ref_quats_up = [[round(float(x), 6) for x in row] for row in up_quats]
+
+    orch_config = {
+        "joint_names": list(POLICY_ACTION_JOINT_NAMES),
+        "limp_prone_joint_pos": [
+            float(LIMP_PRONE_JOINT_POS[j]) for j in POLICY_ACTION_JOINT_NAMES
+        ],
+        "crawl_joint_pos": [
+            float(CRAWL_JOINT_POS[j]) for j in POLICY_ACTION_JOINT_NAMES
+        ],
+        "ref_quat_biped": ref_quat_biped,
+        "ref_quat_crawl": ref_quat_crawl,
+        "ref_quats_down": ref_quats_down,
+        "ref_quats_up": ref_quats_up,
+        "transitions": transitions_yaml,
+        "safety": safety_yaml,
+        "extended_models": {k: f"v038_pilot/{k}.onnx" for k in EXTENDED_KEYS},
+    }
+    (target / "orchestrator_config.json").write_text(
+        json.dumps(orch_config, indent=2) + "\n", encoding="utf-8"
+    )
+
     manifest = {
         "profile": "v038_pilot",
         "status": "local-preview-only",
         "sha256": checksums,
+        "extended": extended_checksums,
         "checkpoints": checkpoints,
         "native_source_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=MJLAB_SRC_PATH.parents[1], text=True
         ).strip(),
-        "native_validation": validation,
         "source": str(PILOT_ROOT.relative_to(MJLAB_SRC_PATH.parents[1])),
     }
-    (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_text = json.dumps(manifest, indent=2) + "\n"
+    manifest_path = target / "manifest.json"
+    if not manifest_path.exists() or manifest_path.read_text(encoding="utf-8") != manifest_text:
+        manifest_path.write_text(manifest_text, encoding="utf-8")

@@ -82,6 +82,18 @@ ctx.mjData.time = .6; obs = pilot.compute(standing);
 assert.ok(Math.abs(obs[1] - (1 - 1 / 199)) < 1e-6);
 for (let i = 1; i < 199; i++) {ctx.mjData.time = .6 + i * .02; obs = pilot.compute(standing);}
 assert.ok(obs[1] < 1e-6); assert.equal(obs[3], 0);
+requested = 1;
+for (let i = 0; i < 198; i++) {
+  ctx.mjData.time += .02;
+  standing.rootPos[0] += .001;
+  obs = pilot.compute(standing);
+  assert.equal(obs[3], 1);
+  assert.deepEqual(Array.from(obs.slice(59)), [0, 0, 0, 0, 0, 0],
+    'up transition must reset the stand anchor before each biped teacher inference');
+}
+for (let i = 0; i < 12; i++) { ctx.mjData.time += .02; obs = pilot.compute(standing); }
+assert.equal(obs[3], 0);
+assert.equal(obs[64], 1, 'stand capture must become valid after the post-up delay');
 console.log('V038: stand capture, release, reset and native-duration gate phase passed');
 
 const brake = new observations.GateReference(runner, {name: 'GateReference', down: frame(0), up: frame(1000), pilot: true});

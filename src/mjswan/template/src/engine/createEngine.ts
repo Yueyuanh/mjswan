@@ -25,6 +25,7 @@ import type {
   CameraFeedControls,
   CommandControls,
   CommandDescriptor,
+  ControlStepHook,
   CreateEngineOptions,
   DebugVisControls,
   EventControls,
@@ -38,6 +39,7 @@ import type {
   PolicyInput,
   PreviewControls,
   SceneInput,
+  ScenePose,
   SkinInput,
   SplatInput,
   SplatTransform,
@@ -75,20 +77,24 @@ async function resolveGraphs(
 }
 
 async function resolvePolicy(input: PolicyInput): Promise<ResolvedPolicy> {
+  const [onnx, graphs] = await Promise.all([resolveBytes(input.onnx), resolveGraphs(input.graphs)]);
   return {
     config: input.config as PolicyConfig,
-    onnx: await resolveBytes(input.onnx),
-    graphs: await resolveGraphs(input.graphs),
-    // Motion bytes stay lazy — loaded on demand when a motion is selected.
+    onnx,
+    graphs,
+    // Motions stay lazy until selected.
     motions: (input.motions ?? []).map((m) => ({ name: m.name, data: m.data, default: m.default })),
     plugins: input.plugins,
   };
 }
 
 async function resolveSplat(input: SplatInput): Promise<ResolvedSplat> {
+  const [data, collider] = await Promise.all([
+    resolveBytes(input.data), input.collider ? resolveBytes(input.collider) : null,
+  ]);
   return {
-    data: await resolveBytes(input.data),
-    collider: input.collider ? await resolveBytes(input.collider) : null,
+    data,
+    collider,
     transform: input.transform,
   };
 }
@@ -162,6 +168,7 @@ class Engine implements MjswanEngine {
       },
     };
     this.graphics = {
+      setBackground: (image) => this.runtime.setBackground(image),
       set: (input) => {
         this.runtime.setGraphics(input);
         this.refresh();
@@ -245,6 +252,8 @@ class Engine implements MjswanEngine {
       cancel: () => this.runtime.cancelInteraction(),
     };
     this.xr = {
+      setFetchTool: (config) => this.runtime.setXrFetchTool(config),
+      cancelFetch: () => this.runtime.cancelXrFetch(),
       enter: (id) => this.enterXr(id),
       exit: () => this.runtime.exitXr(),
       setHandTracking: (enabled) => this.runtime.setHandTracking(enabled),
@@ -337,13 +346,19 @@ class Engine implements MjswanEngine {
     this.beginLoad('Loading scene…');
     try {
       // Resolved before taking a turn: a slow fetch must not hold up the others.
+      const [model, policy, splat, skin] = await Promise.all([
+        resolveBytes(input.model),
+        input.policy ? resolvePolicy(input.policy) : null,
+        input.splat ? resolveSplat(input.splat) : null,
+        input.skin ? resolveSkin(input.skin) : null,
+      ]);
       const scene: ResolvedScene = {
-        model: await resolveBytes(input.model),
+        model,
         startPaused: input.startPaused,
         modelFormat: input.modelFormat,
-        policy: input.policy ? await resolvePolicy(input.policy) : null,
-        splat: input.splat ? await resolveSplat(input.splat) : null,
-        skin: input.skin ? await resolveSkin(input.skin) : null,
+        policy,
+        splat,
+        skin,
         viewer: input.viewer ?? null,
         graphics: input.graphics ?? null,
         terrainData: input.terrainData ?? null,
@@ -423,6 +438,9 @@ class Engine implements MjswanEngine {
     this.runtime.setKinematicPose(pose);
   }
 
+  readScenePose(): ScenePose | null { return this.runtime.readScenePose(); }
+  applyScenePose(pose: ScenePose, followView: boolean): void { this.runtime.applyScenePose(pose, followView); }
+
   calibrateSplat(transform: SplatTransform): void {
     this.runtime.calibrateSplat(transform);
   }
@@ -432,6 +450,18 @@ class Engine implements MjswanEngine {
     this.runtime.play();
     this.phase = 'running';
     this.refresh();
+  }
+
+  setControlStepHook(hook: ControlStepHook | null): void {
+    this.runtime.setControlStepHook(hook);
+  }
+
+  setGroundFriction(mu: number): void {
+    this.runtime.setGroundFriction(mu);
+  }
+
+  getGroundFriction(): number | null {
+    return this.runtime.getGroundFriction();
   }
 
   pause(): void {

@@ -35,8 +35,8 @@ export function WebXrSection({ sessions, handTracking, onSessionPress, onHandTra
         classNames={{ content: 'xr-guide-card', header: 'xr-guide-header', body: 'xr-guide-body' }}>
         <Box className="xr-guide-hero">
           <Text className="xr-guide-eyebrow">空间交互 · 准备就绪</Text>
-          <Text className="xr-guide-heading">把控制面板戴在左手上</Text>
-          <Text size="sm" c="dimmed" mt="xs">已检测到 VR 设备。支持时会自动开启手部追踪，进入后展开左手面板。</Text>
+          <Text className="xr-guide-heading">左手手背上的精灵球控制台</Text>
+          <Text size="sm" c="dimmed" mt="xs">已检测到 VR 设备。抬起左手，让手背朝向自己，点击小精灵球展开；翻到掌心隐藏，翻回来恢复成小球。</Text>
         </Box>
         <List size="sm" spacing="xs" type="ordered">
           {XR_GUIDE.map((line) => <List.Item key={line}>{line}</List.Item>)}

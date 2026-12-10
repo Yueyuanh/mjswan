@@ -25,8 +25,22 @@ checkout. It never commits, pushes or changes hosting settings. The static branc
 contains only release files at its root. Cloud publication requires the user's
 explicit instruction after local review; old publication branches remain available.
 
+WebXR development uses `pikachu_xr` from `pikachu_site`, with `gh/pikachu_xr`
+from `gh/pikachu_site` for static releases. Pass `--branch gh/pikachu_xr` to
+`pikachu.browser.build_release` to prepare `pikachu/.cache/xr_release/`.
+The default release command still targets `gh/pikachu_site`. Local branch creation
+never changes hosting. The separate `Yueyuanh/pikachu_xr` repository publishes the
+root of `gh/pikachu_xr` through GitHub Pages at `/pikachu_xr/`. Its static release
+contains no local TLS certificates, diagnostic logs or caches. Validate relative
+asset URLs, manifest references and browser startup under that repository path.
+The existing Cloudflare upload checks apply to Cloudflare publication; GitHub Pages
+publication uses `pikachu/browser/check_pages.mjs` without content-hash verification.
+The pre-push hook selects that check for the `Yueyuanh/pikachu_xr.git` remote. It
+exports the outgoing commit with `git archive`, validates relative manifest/HTML
+references and asset sizes, then starts the policy in Chromium under `/pikachu_xr/`.
+
 `make site-check-install` installs the pinned deployment tooling and enables the
-repository's pre-push hook. Every push updating `gh/pikachu_site` runs `make site-check`
+repository's pre-push hook. Cloudflare pushes updating `gh/pikachu_site` or `gh/pikachu_xr` run `make site-check`
 against the exact outgoing commit. It uses an ordinary clone with a 26 MiB Git-pack
 sentinel, validates the explicit `previews` block, runs Wrangler's real upload asset
 scanner and checks manifest/HTML references and the plugin's content hash. Chromium
