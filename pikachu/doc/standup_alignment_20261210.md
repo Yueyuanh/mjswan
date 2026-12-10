@@ -93,3 +93,26 @@ Native checks use the existing runtime builders with semantic ONNX contract chec
 the checkpoint digest comparison is omitted under the user's instruction.
 Physical-headset and disturbance testing remain outside this nominal control fix.
 
+
+## Publication and live check
+
+- Native code: 6a7333d, pushed to Yueyuanh/mjlab_pikachu robot/pikachu-v038.
+- XR source integration: b303e869, pushed to Yueyuanh/mjswan pikachu_xr.
+- Static release: 6109ca50, pushed to Yueyuanh/pikachu_xr gh/pikachu_xr.
+- Live URL: https://yueyuanh.github.io/pikachu_xr/.
+- Build date: 2026-12-11 00:26:19 Asia/Shanghai.
+- The committed static release passed the Pages subpath check: 70 required
+  references, no browser errors, policy startup and the expected robot controls.
+- Fresh HTTPS retrieval confirmed the release summary's source b303e869 and
+  pose_hold_s=2.0 in the live orchestrator configuration.
+- Local bundled UI, with the V1 skin, completed down/up and 12 further simulation
+  seconds of holding: height 0.211423 m, upright 0.999972, no damping or page errors.
+- The same full interaction against the live site passed: simulation time 30.62 s,
+  height 0.211499 m, upright 0.999975, no damping or page errors. This uses actual
+  keyboard commands and normal physics, with reference playback off.
+- SSH port 22 was unavailable; the authorized pushes used GitHub SSH on port 443
+  without changing repository remote URLs.
+- Both source working trees and the static release checkout are clean.
+
+Live UI result: pikachu/gate/standup_live_validation.json. The screenshot remains
+an ignored local artifact at pikachu/.cache/standup_site_verified.png.

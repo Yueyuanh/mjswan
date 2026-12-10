@@ -1,0 +1,14 @@
+{
+  "base": "https://yueyuanh.github.io/pikachu_xr/",
+  "time": 30.619999999998193,
+  "z": 0.2114989459514618,
+  "upright": 0.9999751346639061,
+  "damped": false,
+  "build": "2026-12-10T16:26:19+00:00",
+  "errors": [],
+  "source_commit": "b303e869",
+  "native_commit": "6a7333d",
+  "release_commit": "6109ca50",
+  "post_up_hold_s": 12,
+  "physical_headset_tested": false
+}
