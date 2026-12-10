@@ -1,0 +1,157 @@
+{
+  "protocol": "standup-alignment-v1",
+  "dt": 0.02,
+  "friction": 0.8,
+  "seed": "0xc0ffee",
+  "errors": [],
+  "results": [
+    {
+      "name": "stand-hold",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.21096964665538692,
+      "final_upright": 0.9999158377197132,
+      "min_hold_height_m": 0.20815692867223423,
+      "min_hold_upright": 0.999246265578622,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-1",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.21065004583293884,
+      "final_upright": 0.9999436875850202,
+      "min_hold_height_m": 0.2081572797871039,
+      "min_hold_upright": 0.999245787692963,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-2",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.20315216912502856,
+      "final_upright": 0.9999802354077438,
+      "min_hold_height_m": 0.20054763770323183,
+      "min_hold_upright": 0.999245787692963,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-3",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.21343958472137067,
+      "final_upright": 0.9998668283684985,
+      "min_hold_height_m": 0.18921322763865542,
+      "min_hold_upright": 0.9964658370333521,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-4",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.20946149967393235,
+      "final_upright": 0.9999796528028011,
+      "min_hold_height_m": 0.2081572797871039,
+      "min_hold_upright": 0.999245787692963,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-5",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.2097992220293561,
+      "final_upright": 0.9999957404215909,
+      "min_hold_height_m": 0.2081572797871039,
+      "min_hold_upright": 0.9989684996610737,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "auto-biped-6",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.21362105264800904,
+      "final_upright": 0.9999889732602987,
+      "min_hold_height_m": 0.2081572797871039,
+      "min_hold_upright": 0.9989582298553437,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "repeated-cycle",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.2084957602363101,
+      "final_upright": 0.9999313071792654,
+      "min_hold_height_m": 0.20815692867223423,
+      "min_hold_upright": 0.999246265578622,
+      "latch": null,
+      "completed_steps": 3000,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "up-then-walk",
+      "up_step": 794,
+      "completed_step": 1044,
+      "final_height_m": 0.20893659549989752,
+      "final_upright": 0.999953380029412,
+      "min_hold_height_m": 0.20815692867223423,
+      "min_hold_upright": 0.9992042349360809,
+      "latch": null,
+      "completed_steps": 2200,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": 0.7890675918295357
+    },
+    {
+      "name": "crawl-drive-to-up",
+      "up_step": 894,
+      "completed_step": 1144,
+      "final_height_m": 0.20957135960668896,
+      "final_upright": 0.9999804334656774,
+      "min_hold_height_m": 0.20814209450133467,
+      "min_hold_upright": 0.9992798512000162,
+      "latch": null,
+      "completed_steps": 2400,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    }
+  ],
+  "native_source_commit": "6a7333d",
+  "native_results": [
+    {
+      "consumer": "sim2sim",
+      "z": 0.21042118966579437,
+      "upright": 0.9999399185180664,
+      "steps": 2200,
+      "latches": 0
+    },
+    {
+      "consumer": "sim2sim_gate",
+      "z": 0.21063140034675598,
+      "upright": 0.9999465346336365,
+      "steps": 2200,
+      "latches": 0
+    }
+  ],
+  "source_commit": "b303e869"
+}

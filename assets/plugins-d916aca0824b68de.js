@@ -121,7 +121,9 @@ var GateBrake = class {
     }
     const linear = state.rootLinVel, angular = state.rootAngVel, quat = state.rootQuat;
     const measured = linear && angular && quat && quat.length === 4 && [linear[0], linear[1], angular[0], angular[1], angular[2], ...Array.from(quat)].every(Number.isFinite) && Math.abs(Math.hypot(...Array.from(quat)) - 1) < 0.05;
-    const stable = Boolean(measured && Math.hypot(linear[0], linear[1]) <= 0.06 && Math.hypot(angular[0], angular[1], angular[2]) <= 0.2 && 1 - 2 * (quat[1] ** 2 + quat[2] ** 2) >= Math.cos(Math.PI / 9));
+    const linSpeed = measured ? Math.hypot(linear[0], linear[1]) : Infinity;
+    const angSpeed = measured ? Math.hypot(angular[0], angular[1], angular[2]) : Infinity;
+    const stable = Boolean(measured && linSpeed <= 0.06 && angSpeed <= 0.2 && 1 - 2 * (quat[1] ** 2 + quat[2] ** 2) >= Math.cos(Math.PI / 9));
     this.started ??= time;
     this.stableSince = stable ? this.stableSince ?? time : null;
     if (time - this.started >= 0.6 && this.stableSince !== null && time - this.stableSince >= 0.3) {
@@ -230,10 +232,31 @@ var GateReference = class extends ObservationBase {
   delta = [1, 0, 0, 0];
   hold = new HoldState(Number(this.config.stand_height ?? 0.225));
   brake = new GateBrake();
+  controlListener = null;
   get size() {
     return this.config.pilot ? 65 : 59;
   }
+  ensureControlListener() {
+    if (this.controlListener || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    this.controlListener = (ev) => {
+      const detail = ev.detail;
+      if (!detail) return;
+      if (detail.action === "forceCrawl") {
+        this.target = 0;
+        this.phase = 0;
+        this.direction = 0;
+        this.brake.reset();
+        gateBusy.delete(this.runner);
+        const manager = this.runner.getContext()?.commandManager;
+        if (manager) manager.setValue("posture:biped", 0);
+      } else if (detail.action === "resetHold") {
+        this.hold.reset();
+      }
+    };
+    window.addEventListener("pikachu-gate-control", this.controlListener);
+  }
   reset() {
+    this.ensureControlListener();
     this.target = 1;
     this.phase = 1;
     this.direction = 0;
@@ -248,6 +271,7 @@ var GateReference = class extends ObservationBase {
     }
   }
   compute(state) {
+    this.ensureControlListener();
     const context = this.runner.getContext();
     if (!context?.mjData || !state.rootPos || !state.rootQuat) throw new Error("Gate needs the robot root state");
     const time = context.mjData.time;
@@ -257,8 +281,9 @@ var GateReference = class extends ObservationBase {
     this.target = requested && requested[0] >= 0.5 ? 1 : 0;
     const braking = this.config.pilot ? this.brake.update(time, this.target, this.phase, state) : "ready";
     if (braking === "cancelled") {
-      this.target = 1;
-      context.commandManager.setValue("posture:biped", 1);
+      const revert = this.phase >= 0.5 ? 1 : 0;
+      this.target = revert;
+      context.commandManager.setValue("posture:biped", revert);
     }
     const nextClip = this.target > this.phase ? this.config.up : this.config.down;
     const limit = this.config.pilot ? 1 / Math.max(1, nextClip.joint_pos.length - 1) : 5e-3;
@@ -266,17 +291,22 @@ var GateReference = class extends ObservationBase {
     if (braking === "ready") this.phase = Math.max(0, Math.min(1, this.phase + change));
     const busy = Math.abs(this.target - this.phase) > 1e-6;
     gateBusy.set(this.runner, Boolean(this.config.pilot && busy));
+    const dir = braking === "ready" && Math.abs(this.target - this.phase) > (this.config.pilot ? 1e-6 : 0.02) ? this.target > this.phase ? 1 : -1 : 0;
+    const clip = dir === 1 ? this.config.up : this.config.down;
+    const fraction = dir === 1 ? this.phase : 1 - this.phase;
+    const frame = Math.max(0, Math.min(clip.joint_pos.length - 1, Math.round(fraction * (clip.joint_pos.length - 1))));
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new CustomEvent("pikachu-gate-progress", {
         detail: {
           target: this.target,
           phase: this.phase,
           stage: braking,
+          direction: dir,
+          frame,
           notice: braking === "cancelled" ? "\u673A\u5668\u4EBA\u672A\u505C\u7A33\uFF0C\u5DF2\u53D6\u6D88\u5207\u6362\u3002\u8BF7\u5148\u505C\u6B62\u79FB\u52A8\u3002" : void 0
         }
       }));
     }
-    const dir = braking === "ready" && Math.abs(this.target - this.phase) > (this.config.pilot ? 1e-6 : 0.02) ? this.target > this.phase ? 1 : -1 : 0;
     if ((dir !== 0 || braking !== "ready") && context.commandManager) {
       const twist = context.commandManager.getCommand("twist");
       if (Array.from(twist).some((value) => value !== 0)) {
@@ -285,15 +315,12 @@ var GateReference = class extends ObservationBase {
         }
       }
     }
-    const clip = dir === 1 ? this.config.up : this.config.down;
-    const fraction = dir === 1 ? this.phase : 1 - this.phase;
-    const frame = Math.max(0, Math.min(clip.joint_pos.length - 1, Math.round(fraction * (clip.joint_pos.length - 1))));
     if (dir !== 0 && dir !== this.direction) {
       this.refOrigin = clip.anchor_pos[frame].slice();
       this.robotOrigin = Array.from(state.rootPos);
       this.delta = yawQuat(quatMultiply(state.rootQuat, quatInverse(clip.anchor_quat[frame])));
     }
-    if (this.config.pilot && this.direction === 1 && dir === 0) this.hold.reset();
+    if (this.config.pilot && (dir === 1 || this.direction === 1 && dir === 0)) this.hold.reset();
     this.direction = dir;
     const originDiff = clip.anchor_pos[frame].map((v, i) => v - this.refOrigin[i]);
     const refPos = quatApply(this.delta, originDiff).map((v, i) => v + this.robotOrigin[i]);
