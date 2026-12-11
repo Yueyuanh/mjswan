@@ -10,7 +10,9 @@ const cases = [
   { name: 'repeated-cycle', auto: false, steps: 3000, repeat: true },
   { name: 'up-then-walk', auto: false, steps: 2200, walk: true },
   { name: 'crawl-drive-to-up', auto: false, steps: 2400, crawlDrive: true },
-];
+  ...['KeyW', 'KeyS', 'KeyA', 'KeyQ'].map(key => ({ name: `keyboard-${key}-to-up`, auto: false, steps: 2200, key })),
+].filter(item => !process.env.PIKACHU_STANDUP_CASES || process.env.PIKACHU_STANDUP_CASES.split(',').includes(item.name));
+assert.ok(cases.length, 'select at least one standup case');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true,
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const results = [], errors = [];
@@ -42,10 +44,37 @@ try {
       controller.setAutoIdle(item.auto); controller.setAutoRecovery(false);
       if (item.auto) controller.pickRandomSkill = group => group === 'biped' ? item.skill : 0;
       engine.setControlStepHook(controller);
+      let keyRoot;
+      if (item.key) {
+        const React = (await import('/node_modules/.vite/deps/react.js')).default;
+        const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+        const { useKeyboardTeleop } = await import('/src/teleop/keyboardTeleop.ts');
+        const engineRef = { current: engine };
+        function Keyboard() {
+          const [state, setState] = React.useState(engine.getState());
+          React.useEffect(() => engine.subscribe(setState), []);
+          useKeyboardTeleop(engineRef, state.commands, state.commandValues, 'Pikachu V038 Pilot');
+          return null;
+        }
+        const host = document.createElement('div'); document.body.append(host);
+        keyRoot = createRoot(host); keyRoot.render(React.createElement(Keyboard));
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
       const runtime = engine.runtime, trace = [];
       for (let i = 0; i < item.steps; i++) {
         if (i === 150 || (item.repeat && i === 1550)) engine.commands.set('posture:biped', 0);
-        if (i === 700 || (item.repeat && i === 2100)) engine.commands.set('posture:biped', 1);
+        if (item.key && i === 600) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: item.key }));
+          await new Promise(resolve => setTimeout(resolve, 900));
+        }
+        if (i === 700 || (item.repeat && i === 2100)) {
+          if (item.key) {
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+            await new Promise(resolve => setTimeout(resolve, 100));
+          } else engine.commands.set('posture:biped', 1);
+        }
+        if (item.key && i === 710) window.dispatchEvent(new KeyboardEvent('keydown', { code: item.key, repeat: true }));
+        if (item.key && i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 45));
         if (item.crawlDrive && i >= 600 && i < 700) engine.commands.set('twist:lin_vel_x', 0.15);
         if (item.walk && i >= 1300 && i < 1700) engine.commands.set('twist:lin_vel_x', 0.1 * Math.min(1, (i - 1300) / 40));
         if (item.walk && i === 1700) engine.commands.set('twist:lin_vel_x', 0);
@@ -58,9 +87,10 @@ try {
           upright: 1 - 2 * (q[4] ** 2 + q[5] ** 2), phase: gate.phase, direction: gate.direction,
           stage: gate.stage, state: snapshot.fsm.state, note: snapshot.fsm.note,
           hold_valid: gate.observation[64], latched: snapshot.safety.latched, reason: snapshot.safety.reason,
-          skill: snapshot.fsm.activeSkillCode, diverged });
+          skill: snapshot.fsm.activeSkillCode, commands: item.key ? { ...engine.getState().commandValues } : undefined, diverged });
         if (diverged || snapshot.safety.latched) break;
       }
+      keyRoot?.unmount();
       controller.dispose(); engine.setControlStepHook(null);
       return { ...item, trace };
     }, item);

@@ -10,7 +10,9 @@
 - Supports WebXR (VR and passthrough AR) through `engine.xr`; the host draws the buttons. Tracked hands join the sim as bodies, compiled in at the next model build after the switch is turned on.
 - Keyboard teleop (`src/teleop/`) for a scene whose MDP has a `twist` command: W/S, A/D and Q/E ramp each axis to 75% of its own limit (0.8 s), writing through `engine.commands.set` so the panel's sliders follow; opposing keys cancel an axis. F toggles the pikachu gate's `posture:biped` while it is idle, Z hides the panel, R resets, and a top-left HUD lists the keys while the panel is shown (Z hides both).
 
-Posture transitions clear held drive keys and ignore repeated keydown events; after
+F releases held drive keys immediately when requesting a posture change, including
+the deferred crawl preparation before the gate phase starts moving. Posture
+transitions also clear held drive keys and ignore repeated keydown events; after
 the transition a fresh press is required to move again. XR held actions also release
 when the gate becomes busy. The host's V038 `GateReference` brakes under the full
 biped actor before starting a biped-to-crawl transition. It holds phase at one and

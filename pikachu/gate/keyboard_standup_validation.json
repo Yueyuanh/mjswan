@@ -1,0 +1,69 @@
+{
+  "protocol": "moving-keyboard-f-v1",
+  "dt": 0.02,
+  "friction": 0.8,
+  "seed": "0xc0ffee",
+  "results": [
+    {
+      "name": "keyboard-KeyW-to-up",
+      "up_step": 894,
+      "completed_step": 1144,
+      "final_height_m": 0.21063105608214092,
+      "final_upright": 0.9999463367284005,
+      "min_hold_height_m": 0.20814161365341638,
+      "min_hold_upright": 0.9992956283439228,
+      "latch": null,
+      "completed_steps": 2200,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "keyboard-KeyS-to-up",
+      "up_step": 894,
+      "completed_step": 1144,
+      "final_height_m": 0.21063105917368588,
+      "final_upright": 0.9999463368174479,
+      "min_hold_height_m": 0.20814267407944684,
+      "min_hold_upright": 0.9993014682193503,
+      "latch": null,
+      "completed_steps": 2200,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "keyboard-KeyA-to-up",
+      "up_step": 894,
+      "completed_step": 1144,
+      "final_height_m": 0.21063103926892193,
+      "final_upright": 0.9999463372966889,
+      "min_hold_height_m": 0.2081466493262522,
+      "min_hold_upright": 0.9993241036455554,
+      "latch": null,
+      "completed_steps": 2200,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    },
+    {
+      "name": "keyboard-KeyQ-to-up",
+      "up_step": 894,
+      "completed_step": 1144,
+      "final_height_m": 0.21063105670392782,
+      "final_upright": 0.9999463367851117,
+      "min_hold_height_m": 0.20814051614219428,
+      "min_hold_upright": 0.9992900742568547,
+      "latch": null,
+      "completed_steps": 2200,
+      "up_anchor_valid_frames": 0,
+      "walk_dx_m": null
+    }
+  ],
+  "errors": [],
+  "source_base_commit": "1f836cf0ed1532f67dd2f39a3564b3d53878fc4a",
+  "actual_app": {
+    "held_key": "KeyW",
+    "drive_s": 4,
+    "final_height_m": 0.21150510013103485,
+    "final_upright": 0.9999819995994708,
+    "damped": false
+  }
+}

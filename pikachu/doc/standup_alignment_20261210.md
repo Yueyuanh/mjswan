@@ -116,3 +116,35 @@ Physical-headset and disturbance testing remain outside this nominal control fix
 
 Live UI result: pikachu/gate/standup_live_validation.json. The screenshot remains
 an ignored local artifact at pikachu/.cache/standup_site_verified.png.
+
+
+## Follow-up: moving keyboard F, 2026-12-11
+
+The earlier test wrote velocity values directly and missed a held keyboard key.
+F zeroed the speed but retained W/S/A/D/Q/E. Deferred crawl preparation held the
+phase at zero, so the normal gate-progress release had not yet fired. The next
+keyboard tick resumed acceleration and canceled the pending up request. Native
+sim2sim's keyboard stop already clears its held set.
+
+- Follow-up base_commit: 1f836cf0ed1532f67dd2f39a3564b3d53878fc4a.
+- Native base_commit: 6a7333dc942ec0f93efa8e7792355f0ada608450.
+- spec_read: workspace mjlab/spec/agent-defaults.md, git-management.md,
+  evaluation-report.md, experiment-logging.md, video-recording.md,
+  evaluation-curves.md; native equivalents plus simulation-safety.md,
+  governance.md and templates/run-readme.md.
+- F now releases keys synchronously, before writing the posture request. This
+  matches the native keyboard transport; actor weights and safety remain intact.
+- The focused keyboard regression fails against the previous key handler and
+  passes with the release fix, including key repeat and release-ramp behavior.
+- Actual keyboard hook plus MuJoCo physics: W, S, A and Q held through F all
+  complete up and 44 seconds of replay without damping or stale stand anchors.
+- Actual bundled App, skin enabled, W held for four simulation seconds before F:
+  the old build resumed 0.375 m/s crawling and canceled up. The corrected build
+  completed up, final height 0.211505 m, upright projection 0.999982, no damping.
+- Raw browser evidence: pikachu/.cache/keyboard_standup_candidate.json and
+  moving_keyboard_baseline.json; summary: pikachu/gate/keyboard_standup_validation.json.
+- An early recording attempt was interrupted during browser replay. The final
+  four-case replay ran against a complete fixed build and passed all four cases.
+- Native full telemetry, force-induced recovery videos and actuator analysis are
+  recorded under mjlab_pikachu/logs/rsl_rl/pikachu_v038/sim2sim-gate/standup-lifecycle/.
+  Their protocol and results are reported separately from the browser regressions.

@@ -192,7 +192,9 @@ export function useKeyboardTeleop(
       if (!postureId) return;
       const gate = gateRef.current;
       if (Math.abs(gate.target - gate.phase) >= 1e-6) return;
-      // The gate zeroes the twist while it transitions, so stop before asking to switch.
+      // Deferred preparation keeps the gate at its endpoint, so release keys here.
+      heldRef.current = new Set();
+      setHeld(heldRef.current);
       stop();
       const current = valuesRef.current[postureId] ?? 1;
       engineRef.current?.commands.set(postureId, current >= 0.5 ? 0 : 1);
