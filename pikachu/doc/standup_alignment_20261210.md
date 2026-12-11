@@ -162,3 +162,38 @@ The subsequent post-up walking check selects playback 0.6: it completes Up with 
 Browser fixed-physics validation completed 19 cases (12 input/cycle/walk cases plus all six biped automatic skills and a duplicate-request case). All complete Up, command vx=0.05 for 50 control steps, avoid idle/motion during preparation and keep safety unlatched. The repeated stale-drive case writes another direct Up during preparation, exercising the request latch. The full native v8 matrix uses source fc3f8e3 and removes the inherited training command resampling timer. CSV analysis follows the user's Metrics CSV Dashboard flat-table contract, preserving names, units, missing gait values and measured samples.
 
 A physical browser push/recovery check exposed an additional completion path: Getup returning to CRAWL with no pending Up kept the final vx=0.05 command after its timer expired. Both runtimes now consume a next-frame stop latch. The browser physical 120 N / 0.4 s push triggered a 71.245 degree attitude stop, automatically recovered to CRAWL, issued exactly 50 small-step samples and remained at zero velocity command afterwards. A repeated held-input Up case retained its exact 50-sample preparation. The final native fall batch repeats standing pushes and moving-crawl pushes after this correction.
+
+## Completed correction and delivery
+
+Native E07 validation completed 28 verification cases with 28 passes and 57,100
+unique samples. Four earlier fall cases remain explicit comparisons because
+their recovery retained vx=0.05. The final batch passes all six physical
+fall/recovery cases: four standing push directions and two lateral pushes while
+crawling. Plain sim2sim and sim2sim_gate Up timing agrees within one control step.
+Full CSVs contain 426 columns for all 23 joints and root, IMU, foot, force and
+controller state. All 53 video segments pass recording checks, with 41 covering
+verification cases and 12 preserving comparisons.
+
+The actual Metrics CSV Dashboard imported a 1000-sample segment, 442 plotted
+series, 23 joints, all 23 assignments from motor_selection.json, and its matching
+20 s 1280x720 video. The final HTML report rendered all 36 images without browser
+errors and embeds the 53 original video segments. Its motor report separates
+simulation effort limits from user-provided rated torque references and records
+RMS, peaks, tracking errors, power and time above the reference.
+
+The final bundle dated 2026-12-11T04:55:57+00:00 includes the standalone recovery
+stop fix and passes an actual held-W to keyboard-F transition. Both exact static
+release refs passed check_pages, including all 70 relative asset references and
+browser policy startup under the XR repository path. Release commits:
+gh/pikachu_site bd8ff807ba36f379b1487e981c63759122e2f8e2;
+gh/pikachu_xr dda99e0d85a519072e47754474976644bf30f549.
+The release uses the existing pilot actors, native runtime cb1e5e7 and browser
+runtime 194f3c27. Existing hosting configuration and Worker variables are retained.
+The Cloudflare pre-push hook includes prohibited digest checks, so publication
+uses the exact-ref Pages startup checks, asset size checks and real UI evidence
+as its documented replacement. Source-only checks remain scoped to this change.
+
+Evidence entry in the native checkout:
+`logs/rsl_rl/pikachu_v038/sim2sim-gate/standup-lifecycle/3-pilot/E07-R02-26-12-11/report/html/index.html`.
+Its sibling findings.md summarizes the observed failures; config/publication.json
+records public build verification and production deployment identity.
