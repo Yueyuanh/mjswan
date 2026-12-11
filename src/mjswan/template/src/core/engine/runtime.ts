@@ -326,7 +326,7 @@ export class WasmMemoryLimitError extends Error {
     super(
       'Not enough memory to load this simulation. ' +
         'This build supports up to 2 GB of WebAssembly memory, but allocation may fail earlier on this device. ' +
-        'Try reloading the page to free memory.'
+        'This is simulation memory. Close other simulation tabs and reload the page to start a fresh engine.'
     );
     this.name = 'WasmMemoryLimitError';
     this.cause = cause;
@@ -342,7 +342,8 @@ function isWasmOom(error: unknown): boolean {
     msg.includes('MjModel loading returned null') ||
     msg.includes('Could not allocate memory') ||
     msg.includes('memory allocation failed') ||
-    msg.includes('bad_alloc')
+    msg.includes('bad_alloc') ||
+    /out of memory|aborted\(oom\)|cannot enlarge memory|memory\.grow/i.test(msg)
   );
 }
 
@@ -465,6 +466,7 @@ export class mjswanRuntime {
   private enteringXr = false;
   /** Called when `xrSessions()` or `handTrackingReport()` may have changed. */
   onXrChange: (() => void) | null = null;
+  onLoadProgress: ((completed: number, message: string) => void) | null = null;
   /** Called, at most every `MDP_NOTIFY_MS` and never inside a step, when `mdpReport()` may have changed. */
   onMdpChange: (() => void) | null = null;
   private mdpNotify: ReturnType<typeof setTimeout> | null = null;
@@ -746,6 +748,16 @@ export class mjswanRuntime {
   async loadEnvironment(scene: ResolvedScene): Promise<void> {
     // Before the graph swap below, or a running term steps a session it just released.
     await this.stop();
+    // Retire the outgoing networks before compiling another robot's meshes.
+    const outgoing = this.onnxModule;
+    this.onnxModule = null;
+    this.policyRunner = null;
+    this.policyStateBuilder = null;
+    this.actionManager = null;
+    this.terminationManager = null;
+    this.commandManager.clear();
+    await outgoing?.dispose();
+    await this.policyGraphs.clear();
     this.scenePlugins = scene.plugins ?? {};
     this.terrainData = scene.terrainData ?? null;
     // Before `loadPolicyConfig`, which hands every term its override.
@@ -780,12 +792,15 @@ export class mjswanRuntime {
     this.graphics = this.sceneGraphicsSettings;
 
     // Clear current references before loading the new scene.
+    this.releaseSceneGraphics();
     this.releaseModel();
     this.bodies = null;
     this.lights = [];
     this.mujocoRoot = null;
     this.dynamicBodyIds = null;
 
+    this.onLoadProgress?.(1, 'Building robot model…');
+    await yieldToBrowser();
     await this.buildSceneFromModel(scene.model, scene.modelFormat ?? 'mjz');
     // A fresh model: nothing snapshotted yet, nothing to restore.
     if (this.mjModel) {
@@ -798,6 +813,8 @@ export class mjswanRuntime {
       }
     }
 
+    this.onLoadProgress?.(2, 'Preparing appearance…');
+    await yieldToBrowser();
     if (scene.splat) {
       await this.applySplat(scene.splat);
     }
@@ -806,9 +823,12 @@ export class mjswanRuntime {
     }
 
     // Builds the MDP's event manager and fires its startup pass before the reset.
+    this.onLoadProgress?.(3, 'Preparing controls…');
+    await yieldToBrowser();
     await this.loadPolicyConfig(scene.policy ?? null);
 
     this.applyViewerConfig(scene.viewer ?? null);
+    this.onLoadProgress?.(4, 'Scene ready');
 
     this.running = !scene.startPaused;
     if (this.running) void this.startLoop();

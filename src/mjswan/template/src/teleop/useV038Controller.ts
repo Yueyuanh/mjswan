@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MjswanEngine } from '../engine';
+import type { DownloadUpdate } from '../loading_progress';
 import {
   V038PilotController,
   type V038ControllerSnapshot,
@@ -18,6 +19,8 @@ export function useV038Controller(
   engine: MjswanEngine | null,
   active: boolean,
   baseUrl: string,
+  onDownload?: (update: DownloadUpdate) => void,
+  onError?: (message: string) => void,
 ): V038ControlsBinding | null {
   const [controller, setController] = useState<V038PilotController | null>(null);
   const [snapshot, setSnapshot] = useState<V038ControllerSnapshot | null>(null);
@@ -35,7 +38,7 @@ export function useV038Controller(
     let instance: V038PilotController | null = null;
     let unsubscribe: (() => void) | null = null;
 
-    void V038PilotController.create(baseUrl, () => engine.reset())
+    void V038PilotController.create(baseUrl, () => engine.reset(), onDownload)
       .then((ctrl) => {
         if (cancelled) {
           ctrl.dispose();
@@ -49,6 +52,7 @@ export function useV038Controller(
       .catch((err) => {
         if (!cancelled) {
           console.warn('[useV038Controller] V038 orchestrator unavailable:', err);
+          onError?.(err instanceof Error ? err.message : String(err));
         }
       });
 
@@ -60,7 +64,7 @@ export function useV038Controller(
       setController(null);
       setSnapshot(null);
     };
-  }, [engine, active, baseUrl]);
+  }, [engine, active, baseUrl, onDownload, onError]);
 
   if (!controller || !snapshot) return null;
   return {

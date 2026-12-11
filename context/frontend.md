@@ -65,6 +65,26 @@ React app          ControlPanel + Loader, a client of the two above. In-repo, bu
 
 mjswan Cloud builds its own overlay on the first two. The React app is the reference client: it is what proves the engine API is sufficient, so a feature the app needs from the engine goes through the public API.
 
+The SPA startup overlay shows completed preparation steps, decoded download bytes
+and active files. `loading_progress.ts` observes only host-owned fetches and retains
+no response bytes. Compressed Content-Length is never used as a decoded byte total.
+Engine snapshots report completed scene phases after asset resolution, model build,
+appearance and policy setup. V038 startup waits for the action/recovery controller
+before signaling ready. Synchronous mesh compilation has no fractional progress;
+the overlay names that step and advances only at actual completion boundaries.
+The overlay reserves fixed rows for the message, filename, step list and hint,
+including while those fields are empty. Its card uses a fixed height bounded by
+the small viewport height; only the step list scrolls in short windows. Download
+updates and compilation hints therefore leave the card's position and size steady.
+
+Scene replacement retires outgoing ONNX sessions before compiling the next model.
+V038 cancels unfinished downloads on disposal or failure, skips queued session
+creation and releases sessions that finish after cancellation through the ORT queue.
+The SPA disposes its engine on a fatal load error and offers a manual page reload.
+The 2 GB allocation message describes the WASM build ceiling, not measured website
+storage use. Browser storage, WASM allocations and XR render targets have separate
+lifetimes; R2 placement does not change their client-side allocation sizes.
+
 ## The engine API (`src/engine/`)
 
 The public boundary is bytes in, snapshot out (`engine/types.ts`):

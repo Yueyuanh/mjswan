@@ -112,6 +112,7 @@ class Engine implements MjswanEngine {
   private phase: 'running' | 'paused' = 'paused';
   private loading = false;
   private loadingMessage: string | null = null;
+  private loadingProgress: { completed: number; total: number } | null = null;
   /** Loads in flight: a scene load can wait behind an XR rebuild, and each clears only its own. */
   private loads = 0;
   private error: Error | null = null;
@@ -146,6 +147,12 @@ class Engine implements MjswanEngine {
     this.runtime.commands.addEventListener(this.onCommandEvent);
     // Device support resolves late, and sessions start and end outside any verb.
     this.runtime.onXrChange = () => this.refresh();
+    this.runtime.onLoadProgress = (completed, message) => {
+      if (!this.loading) return;
+      this.loadingProgress = { completed, total: 4 };
+      this.loadingMessage = message;
+      this.refresh();
+    };
     // Terms fire and resets land inside the loop; the runtime throttles these.
     this.runtime.onMdpChange = () => this.refresh();
     // A termination's freeze pauses the loop with no verb of the host's behind it.
@@ -281,6 +288,7 @@ class Engine implements MjswanEngine {
       phase: this.phase,
       loading: this.loading,
       loadingMessage: this.loadingMessage,
+      loadingProgress: this.loadingProgress,
       error: this.error,
       commands: cm.getCommands().map(toDescriptor),
       commandValues: cm.getValues(),
@@ -311,6 +319,7 @@ class Engine implements MjswanEngine {
     this.loads += 1;
     this.loading = true;
     this.loadingMessage = message;
+    this.loadingProgress = null;
     this.refresh();
   }
 
@@ -319,6 +328,7 @@ class Engine implements MjswanEngine {
     if (this.loads === 0) {
       this.loading = false;
       this.loadingMessage = null;
+      this.loadingProgress = null;
     }
     this.refresh();
   }
@@ -343,7 +353,9 @@ class Engine implements MjswanEngine {
 
   async loadScene(input: SceneInput): Promise<void> {
     this.error = null;
-    this.beginLoad('Loading scene…');
+    this.beginLoad('Downloading scene assets…');
+    this.loadingProgress = { completed: 0, total: 4 };
+    this.refresh();
     try {
       // Resolved before taking a turn: a slow fetch must not hold up the others.
       const [model, policy, splat, skin] = await Promise.all([

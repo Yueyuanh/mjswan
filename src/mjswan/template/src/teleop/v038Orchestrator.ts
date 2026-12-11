@@ -1,4 +1,5 @@
 import type * as Ort from 'onnxruntime-web/wasm';
+import { fetchWithProgress, type DownloadUpdate } from '../loading_progress';
 import { loadOrt } from '../core/onnx/ortEnv';
 import { queueOrtRun } from '../core/onnx/runQueue';
 import type { ControlStepContext, ControlStepHook } from '../engine/types';
@@ -425,6 +426,7 @@ export class V038PilotController implements ControlStepHook {
   private listeners = new Set<(snap: V038ControllerSnapshot) => void>();
   private lastNotifyMs = 0;
   private sessions: Ort.InferenceSession[] = [];
+  private readonly modelDownloads = new AbortController();
 
   private constructor(
     configJson: OrchestratorConfigJson,
@@ -505,26 +507,32 @@ export class V038PilotController implements ControlStepHook {
     }
   }
 
-  public static async create(baseUrl: string, onExternalReset?: () => void): Promise<V038PilotController> {
+  public static async create(baseUrl: string, onExternalReset?: () => void,
+    onDownload?: (update: DownloadUpdate) => void): Promise<V038PilotController> {
     const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     const resp = await fetch(`${cleanBase}v038_pilot/orchestrator_config.json`);
     if (!resp.ok) throw new Error(`Failed to load orchestrator_config.json (${resp.status})`);
     const cfgJson = (await resp.json()) as OrchestratorConfigJson;
     const ctrl = new V038PilotController(cfgJson, onExternalReset);
-    void ctrl.loadModels(cleanBase, cfgJson);
+    void ctrl.loadModels(cleanBase, cfgJson, onDownload);
     return ctrl;
   }
 
-  private async loadModels(baseUrl: string, cfgJson: OrchestratorConfigJson): Promise<void> {
+  private async loadModels(baseUrl: string, cfgJson: OrchestratorConfigJson,
+    onDownload?: (update: DownloadUpdate) => void): Promise<void> {
+    let failed = false;
     try {
       const ort = await loadOrt();
       const loadSession = async (rel: string): Promise<Ort.InferenceSession> => {
-        const res = await fetch(`${baseUrl}${rel}`);
-        if (!res.ok) throw new Error(`Failed to fetch ${rel} (${res.status})`);
-        const buf = await res.arrayBuffer();
-        const session = await queueOrtRun(() =>
-          ort.InferenceSession.create(buf, { executionProviders: ['wasm'] }),
-        );
+        const buf = await fetchWithProgress(`${baseUrl}${rel}`, onDownload, { signal: this.modelDownloads.signal });
+        const session = await queueOrtRun(async () => {
+          if (this.disposed || failed) throw new Error('Model loading cancelled');
+          return ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+        });
+        if (this.disposed || failed) {
+          await queueOrtRun(() => session.release());
+          throw new Error('Model loading cancelled');
+        }
         this.sessions.push(session);
         return session;
       };
@@ -553,6 +561,10 @@ export class V038PilotController implements ControlStepHook {
       this.eventNote = '已就绪 · 闲置 3s 自动表演';
       this.notify(true);
     } catch (err) {
+      failed = true;
+      this.modelDownloads.abort();
+      this.releaseSessions();
+      if (this.disposed) return;
       this.loadError = String(err);
       this.eventNote = `扩展模型加载失败: ${this.loadError}`;
       this.notify(true);
@@ -560,15 +572,21 @@ export class V038PilotController implements ControlStepHook {
   }
 
   private releaseSessions(): void {
-    for (const s of this.sessions) {
-      void s.release?.();
-    }
+    const stale = this.sessions;
     this.sessions = [];
+    if (!stale.length) return;
+    void queueOrtRun(async () => {
+      for (const session of stale) {
+        try { await session.release(); }
+        catch (error) { console.warn('[V038] Session release failed:', error); }
+      }
+    });
   }
 
   public dispose(): void {
     this.publishPreparation(false);
     this.disposed = true;
+    this.modelDownloads.abort();
     if (this.gateListener && typeof window !== 'undefined') {
       window.removeEventListener('pikachu-gate-progress', this.gateListener);
       this.gateListener = null;

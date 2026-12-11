@@ -5,6 +5,7 @@ import ControlPanel, { motionOptions } from './ControlPanel';
 import { theme } from './AppTheme';
 import { LoadingProvider, useLoading } from './contexts/LoadingContext';
 import { Loader } from './components/Loader';
+import { fetchWithProgress, type DownloadUpdate } from './loading_progress';
 import { signalReady, signalError } from './core/utils/readySignal';
 import { createEngine } from './engine';
 import type { CommandDescriptor, EnginePlugins, MjswanEngine, MjswanEngineState, SceneInput, SkinInput } from './engine';
@@ -52,28 +53,21 @@ function paramFlag(param: string): boolean {
 }
 
 /** Lazy fetch of a build-relative asset path against the SPA base URL. */
-function makeByteSource(base: string): ByteSource {
+function makeByteSource(base: string, report: (update: DownloadUpdate) => void): ByteSource {
   return (relPath) => async () => {
     const url = `${base}${relPath}`.replace(/([^:])\/{2,}/g, '$1/');
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch ${url}: ${res.status}`);
-    }
-    return res.arrayBuffer();
+    return fetchWithProgress(url, report);
   };
 }
 
-async function loadCatalog(base: string): Promise<Catalog> {
+async function loadCatalog(base: string, report: (update: DownloadUpdate) => void): Promise<Catalog> {
   const params = new URLSearchParams(window.location.search);
   const override = params.get(MANIFEST_PARAM);
   const manifestUrl = override
     ? new URL(override, window.location.href).toString()
     : `${base}manifest.json`.replace(/([^:])\/{2,}/g, '$1/');
-  const res = await fetch(manifestUrl, { cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${manifestUrl}: ${res.status}`);
-  }
-  return parseManifest(await res.text(), makeByteSource(base));
+  const bytes = await fetchWithProgress(manifestUrl, report, { cache: 'no-store' });
+  return parseManifest(new TextDecoder().decode(bytes), makeByteSource(base, report));
 }
 
 /**
@@ -95,6 +89,7 @@ function pickById<T extends { id: string }>(
 function AppContent() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [initialSceneReady, setInitialSceneReady] = useState(false);
   const [projectName, setProjectName] = useState<string | null>(null);
   const [sceneName, setSceneName] = useState<string | null>(null);
   const [policyName, setPolicyName] = useState<string | null>(null);
@@ -152,7 +147,16 @@ function AppContent() {
   // Author custom-MDP terms (trusted contexts only). Passed to both scene and
   // policy inputs; the engine registers each kind at the relevant load.
   const pluginsRef = useRef<EnginePlugins | null>(null);
-  const { showLoading, hideLoading, setLoadingMessage } = useLoading();
+  const { showLoading, hideLoading, setLoadingMessage, progress } = useLoading();
+
+  useEffect(() => {
+    if (!error) return;
+    engineRef.current?.dispose();
+    engineRef.current = null;
+    setEngineState(null);
+    hideLoading();
+    signalError();
+  }, [error, hideLoading]);
 
   const base = import.meta.env.BASE_URL || '/';
   const liveEngine = engineRef.current;
@@ -190,14 +194,18 @@ function AppContent() {
   // ── load the catalog + pick the initial selection from the URL query ──────
   useEffect(() => {
     showLoading('Loading…');
-    loadCatalog(base)
+    let cancelled = false;
+    loadCatalog(base, progress.download)
       .then(async (cat) => {
+        if (cancelled) return;
         // Trusted-only: load the author plugin ESM before the first scene so the
         // engine has the custom terms at registration time.
         const url = pluginModuleUrl(base, cat.pluginsPath, window.location.search, window.location.href);
         if (url) {
           pluginsRef.current = (await import(/* @vite-ignore */ url)) as EnginePlugins;
         }
+        if (cancelled) return;
+        progress.stage(1, 'Starting physics engine…');
         const params = new URLSearchParams(window.location.search);
         const project = pickById(cat.projects, params.get(PROJECT_PARAM), cat.projects[0]);
         const scene = pickById(project?.scenes ?? [], params.get(SCENE_PARAM), project?.scenes[0]);
@@ -220,10 +228,12 @@ function AppContent() {
         lastSkinRef.current = skin?.name ?? null;
       })
       .catch((err) => {
+        if (cancelled) return;
         setError(err instanceof Error ? err.message : String(err));
         hideLoading();
         signalError();
       });
+    return () => { cancelled = true; };
   }, []);
 
   const project = useMemo(
@@ -241,7 +251,7 @@ function AppContent() {
     sceneEntry?.name === 'Gated posture transition' &&
     !referenceEnabled,
   );
-  const v038 = useV038Controller(liveEngine, v038Active, base);
+  const v038 = useV038Controller(liveEngine, v038Active, base, progress.download, setError);
 
   const handleGroundFrictionChange = useCallback((mu: number) => {
     setGroundFriction(mu);
@@ -284,6 +294,7 @@ function AppContent() {
       // Set once: the engine keeps it across scene and policy loads.
       engine.debugVis.setEnabled(debugVisEnabled);
       try {
+        progress.stage(2, 'Downloading robot and policy assets…');
         setLoadingMessage('Loading scene…');
         const input = await sceneEntry.buildScene({
           policy: sceneEntry.policies.find((p) => p.name === policyName)?.id ?? null,
@@ -293,14 +304,18 @@ function AppContent() {
         if (input.skin && viewRef.current.beside) input.skin = besideSkin(input.skin);
         await engine.loadScene(withPlugins(input));
         if (motionName) await engine.setMotion(motionName);
-        hideLoading();
-        signalReady();
+        setInitialSceneReady(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
         hideLoading();
         signalError();
       }
-    })();
+    })().catch((err) => {
+      if (disposed) return;
+      setError(err instanceof Error ? err.message : String(err));
+      hideLoading();
+      signalError();
+    });
     return () => {
       disposed = true;
       preload?.remove();
@@ -313,9 +328,13 @@ function AppContent() {
   // ── mirror engine loading state into the overlay ──────────────────────────
   useEffect(() => {
     if (!engineState) return;
+    if (!initialSceneReady) {
+      if (engineState.loadingProgress) progress.stage(2 + engineState.loadingProgress.completed,
+        engineState.loadingMessage ?? 'Preparing scene…');
+    }
     if (engineState.loading) {
       showLoading(engineState.loadingMessage ?? 'Loading…');
-    } else if (!engineState.error) {
+    } else if (!engineState.error && initialSceneReady && (!v038Active || v038?.snapshot.fsm.ready)) {
       hideLoading();
     }
     if (engineState.error) {
@@ -323,7 +342,20 @@ function AppContent() {
       hideLoading();
       signalError();
     }
-  }, [engineState, showLoading, hideLoading]);
+  }, [engineState, showLoading, hideLoading, initialSceneReady, v038Active, v038?.snapshot.fsm.ready, progress]);
+
+  useEffect(() => {
+    if (!initialSceneReady) return;
+    const failure = v038?.snapshot.fsm.loadError;
+    if (failure) { setError(failure); hideLoading(); signalError(); return; }
+    if (v038Active && !v038?.snapshot.fsm.ready) {
+      progress.stage(6, 'Preparing actions and recovery controls…');
+      return;
+    }
+    progress.stage(7, 'Ready');
+    hideLoading();
+    signalReady();
+  }, [initialSceneReady, v038Active, v038?.snapshot.fsm.ready, v038?.snapshot.fsm.loadError, progress, hideLoading]);
 
   // ── mirror the live selection into the address bar ────────────────────────
   // Not a write per call site: each one pins whatever its own closure still holds.
@@ -665,6 +697,7 @@ function AppContent() {
           <div className="hud hud-error">
             <h1 className="hud-title">mjswan</h1>
             <p className="hud-message">{error}</p>
+            <button type="button" onClick={() => window.location.reload()}>Reload page</button>
           </div>
         </div>
       </MantineProvider>

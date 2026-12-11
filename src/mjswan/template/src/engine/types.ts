@@ -458,6 +458,8 @@ export interface MjswanEngineState {
   phase: 'running' | 'paused';
   loading: boolean;
   loadingMessage: string | null;
+  /** Completed scene preparation phases, with no elapsed-time estimate. */
+  loadingProgress?: { completed: number; total: number } | null;
   error: Error | null;
   commands: ReadonlyArray<CommandDescriptor>;
   commandValues: Readonly<Record<string, number>>;

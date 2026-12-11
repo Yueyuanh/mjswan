@@ -1,57 +1,57 @@
 .loader-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  inset: 0;
+  background: rgba(15, 24, 42, .38);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: grid;
+  place-items: center;
   z-index: 10000;
-  pointer-events: all;
-  animation: fadeIn 0.3s ease-in-out;
+  padding: 20px;
+  box-sizing: border-box;
 }
-
 .loader-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
+  width: min(440px, 100%);
+  height: 560px;
+  max-height: calc(100svh - 40px);
+  display: grid;
+  grid-template-rows: 42px 44px 8px 18px minmax(0, 1fr) 36px 18px 44px;
+  gap: 6px;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 28px;
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(250,252,255,.96), rgba(237,244,253,.94));
+  border: 1px solid rgba(255,255,255,.65);
+  box-shadow: 0 20px 60px rgba(22,35,60,.22);
+  color: #23354d;
+  font: 14px/1.5 system-ui, sans-serif;
 }
-
-.loader-message {
-  margin: 0;
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 0.95rem;
-  text-align: center;
+.loader-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; }
+.loader-heading span { min-width: 0; }
+.loader-heading strong { color: #2573cd; font-size: 28px; font-variant-numeric: tabular-nums; width: 3.5ch; flex-shrink: 0; text-align: right; }
+.loader-message { margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.loader-progress { width: 100%; height: 8px; border: 0; border-radius: 8px; accent-color: #3189ee; overflow: hidden; }
+.loader-progress::-webkit-progress-bar { background: #d9e4f2; border-radius: 8px; }
+.loader-progress::-webkit-progress-value { background: #3189ee; border-radius: 8px; transition: width .25s ease; }
+.loader-detail, .loader-file { font-size: 12px; color: #58697d; margin: 0; }
+.loader-steps { list-style: none; padding: 0; margin: 0; display: grid; align-content: start; gap: 8px; overflow: auto; }
+.loader-steps li { display: flex; align-items: center; gap: 10px; color: #758297; }
+.loader-steps li span { width: 22px; height: 22px; border-radius: 50%; background: #e4ebf5; display: grid; place-items: center; font-size: 11px; }
+.loader-steps .complete { color: #26704d; }
+.loader-steps .complete span { background: #dceddf; }
+.loader-steps .current { color: #1767bd; font-weight: 600; }
+.loader-steps .current span { background: #dcecff; }
+.loader-download { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; border-top: 1px solid #dce4ef; padding-top: 12px; }
+.loader-download span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loader-file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loader-hint { overflow: hidden; }
+@media (prefers-color-scheme: dark) {
+  .loader-content { background: linear-gradient(140deg, rgba(42,49,63,.97), rgba(27,33,46,.96)); color: #e4edfa; border-color: rgba(255,255,255,.2); }
+  .loader-detail, .loader-file { color: #b4c0d2; }
+  .loader-steps .current, .loader-heading strong { color: #8dc5ff; }
+  .loader-steps .complete { color: #9bdeb4; }
+  .loader-download { border-color: #465166; }
 }
-
-/* Fade-in animation */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Fade-out animation (applied when component unmounts) */
-@keyframes fadeOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-/* Override Mantine Loader size for larger loader */
-.loader-content svg {
-  width: 64px !important;
-  height: 64px !important;
-}
+@media (prefers-reduced-motion: reduce) { .loader-progress::-webkit-progress-value { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .loader-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; background: #27354a; } }

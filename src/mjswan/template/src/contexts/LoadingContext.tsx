@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react';
+import { LoadingProgress } from '../loading_progress';
 
 interface LoadingContextType {
   isLoading: boolean;
@@ -6,6 +7,7 @@ interface LoadingContextType {
   showLoading: (message?: string | null) => void;
   setLoadingMessage: (message: string | null) => void;
   hideLoading: () => void;
+  progress: LoadingProgress;
 }
 
 const LoadingContext = createContext<LoadingContextType | undefined>(undefined);
@@ -23,6 +25,7 @@ interface LoadingProviderProps {
 }
 
 export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) => {
+  const progress = useRef(new LoadingProgress()).current;
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessageState] = useState<string | null>(null);
 
@@ -48,7 +51,7 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
   }, []);
 
   return (
-    <LoadingContext.Provider value={{ isLoading, loadingMessage, showLoading, setLoadingMessage, hideLoading }}>
+    <LoadingContext.Provider value={{ isLoading, loadingMessage, showLoading, setLoadingMessage, hideLoading, progress }}>
       {children}
     </LoadingContext.Provider>
   );
