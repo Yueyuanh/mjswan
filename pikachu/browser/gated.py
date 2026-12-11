@@ -46,7 +46,6 @@ def add_gate(project, humans=(), animals=(), *, version="v0375"):
         from mjlab.asset_zoo.robots.pikachu.pikachu_v038_constants import (
             BIPED_STAND_HEIGHT,
         )
-
         from mjlab.sim2sim.v038_orchestrator import DEFAULT_GATE_TRANSITIONS_YAML
 
         hold_config["stand_height"] = BIPED_STAND_HEIGHT
