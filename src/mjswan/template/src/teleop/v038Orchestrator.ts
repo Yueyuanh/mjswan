@@ -390,6 +390,7 @@ export class V038PilotController implements ControlStepHook {
   private proneSettleElapsedS = 0;
   private proneNextGetup: 'getup' | 'startup_crawl' | 'startup_biped' | null = null;
   private realignRemainingS = 0;
+  private realignStopPending = false;
   private bipedStopStableS = 0;
   private crawlStopStableS = 0;
   private idleElapsedS = 0;
@@ -753,6 +754,7 @@ export class V038PilotController implements ControlStepHook {
     this.pendingShutdown = false;
     this.proneHoldTarget = null;
     this.realignRemainingS = 0;
+    this.realignStopPending = false;
     this.publishPreparation(false);
     this.idleElapsedS = 0;
     this.inCooldown = false;
@@ -785,6 +787,7 @@ export class V038PilotController implements ControlStepHook {
     this.pendingShutdown = false;
     this.proneHoldTarget = null;
     this.realignRemainingS = 0;
+    this.realignStopPending = false;
     this.publishPreparation(false);
     this.idleElapsedS = 0;
     this.inCooldown = false;
@@ -1066,6 +1069,7 @@ export class V038PilotController implements ControlStepHook {
     this.proneSettleElapsedS = 0;
     this.proneNextGetup = null;
     this.realignRemainingS = 0;
+    this.realignStopPending = false;
     this.publishPreparation(false);
     this.bipedStopStableS = 0;
     this.crawlStopStableS = 0;
@@ -1183,6 +1187,7 @@ export class V038PilotController implements ControlStepHook {
     this.postureSettleElapsedS = this.postureSettleStableS = 0;
     this.idleElapsedS = 0;
     this.zeroVelocity();
+    this.realignStopPending = false;
     this.realignRemainingS = this.cfg.getupRealignEnabled ? this.cfg.getupRealignDurationS : 0;
     if (this.override === 'crawl_idle') this.exitCrawlIdleToBase(reason);
     else if (this.override === 'motion_crawl') this.abortMotionToBase(reason, this.fsmState);
@@ -1200,6 +1205,10 @@ export class V038PilotController implements ControlStepHook {
     this.lastCtx = ctx;
     this.lastQ = new Float32Array(ctx.jointPos);
     if (!this.ready || this.safety.latched) return;
+    if (this.realignStopPending) {
+      this.realignStopPending = false;
+      this.zeroVelocity();
+    }
     const postureVal = ctx.getCommand('posture')[0] >= 0.5 ? 1 : 0;
     const postureChanged = postureVal !== this.lastPostureCmd;
     const requestedPosture: 'biped' | 'quad' | null = postureChanged ? (postureVal >= 0.5 ? 'biped' : 'quad') : null;
@@ -1295,6 +1304,7 @@ export class V038PilotController implements ControlStepHook {
     if (realigning) {
       if (this.inferBaseState() !== 'CRAWL' || this.pendingShutdown) {
         this.realignRemainingS = 0;
+        this.realignStopPending = false;
         this.publishPreparation(false);
         this.zeroVelocity();
       } else if (this.blendLeft === 0) {
@@ -1304,6 +1314,7 @@ export class V038PilotController implements ControlStepHook {
         this.realignRemainingS = Math.max(0, this.realignRemainingS - dt);
         if (this.realignRemainingS <= 1e-9) {
           this.realignRemainingS = 0;
+          this.realignStopPending = true;
           this.eventNote = this.deferredPostureTarget === 'biped'
             ? '四足小步重整完成 → 停稳后自动 Up 站立'
             : '四足小步重整完成 → 进入四足稳态';
@@ -1732,6 +1743,7 @@ export class V038PilotController implements ControlStepHook {
       this.cfg.getupRealignEnabled &&
       this.cfg.getupRealignDurationS > 0 &&
       (chainUp || this.cfg.getupRealignApplyOnCrawlOnly);
+    this.realignStopPending = false;
     this.realignRemainingS = doRealign ? this.cfg.getupRealignDurationS : 0;
     if (chainUp) {
       this.deferredPostureTarget = 'biped';

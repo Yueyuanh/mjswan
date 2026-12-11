@@ -33,7 +33,9 @@ the pending request; duplicate startup requests preserve its timer. No crawl-idl
 pose hold is inserted. `pikachu-posture-prepare` locks and releases keyboard/XR
 input alongside gate progress, including disposal and reset. The shared V038 YAML
 sets Up reference playback to 0.6; Down retains its reference rate. Native gate
-and plain sim2sim use that same Up rate. The browser has no extra up brake. During every up step and at its
+and plain sim2sim use that same Up rate. Realignment expiry schedules a stop on
+the next control frame, retaining all 50 vx=0.05 samples even when Getup ends in
+CRAWL without a pending Up. The browser has no extra up brake. During every up step and at its
 handoff, `GateReference` resets stand hold before evaluating the biped teacher.
 This mirrors native `GatedController`, so an old standing anchor cannot pull the
 rising robot toward a previous location. V0375 retains its existing timing.
