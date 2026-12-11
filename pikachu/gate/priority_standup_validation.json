@@ -334,5 +334,68 @@
       "up_anchor_valid_frames": 0,
       "walk_dx_m": null
     }
-  ]
+  ],
+  "live_ui": {
+    "result": "passed",
+    "build": "2026-12-11T04:20:29+00:00",
+    "cases": [
+      {
+        "entry": "keyboard",
+        "time_s": 35.65999999999979,
+        "height_m": 0.20849886536598206,
+        "upright": 0.9999758652547832,
+        "phase": 1,
+        "damped": false,
+        "build": "2026-12-11T04:20:29+00:00",
+        "preparation": [
+          {
+            "time": 15.54000000000103,
+            "active": true
+          },
+          {
+            "time": 17.12000000000088,
+            "active": false
+          }
+        ]
+      },
+      {
+        "entry": "posture-button",
+        "time_s": 35.55999999999974,
+        "height_m": 0.21095210313796997,
+        "upright": 0.999905660814755,
+        "phase": 1,
+        "damped": false,
+        "build": "2026-12-11T04:20:29+00:00",
+        "preparation": [
+          {
+            "time": 16.36000000000103,
+            "active": true
+          },
+          {
+            "time": 17.940000000000715,
+            "active": false
+          }
+        ]
+      },
+      {
+        "entry": "startup-button",
+        "time_s": 36.28000000000011,
+        "height_m": 0.21056953072547913,
+        "upright": 0.9999239017506059,
+        "phase": 1,
+        "damped": false,
+        "build": "2026-12-11T04:20:29+00:00",
+        "preparation": [
+          {
+            "time": 16.86000000000093,
+            "active": true
+          },
+          {
+            "time": 18.440000000000616,
+            "active": false
+          }
+        ]
+      }
+    ]
+  }
 }
