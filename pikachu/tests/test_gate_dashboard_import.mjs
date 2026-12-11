@@ -17,13 +17,18 @@ try {
   await page.waitForFunction(() => Number.isFinite(document.querySelector('#sync-video')?.duration), undefined, { timeout: 30000 });
   await page.evaluate(() => { const video = document.querySelector('#sync-video'); video.pause(); video.currentTime = 3; });
   await page.waitForFunction(() => document.querySelector('#sync-video')?.readyState >= 2, undefined, { timeout: 30000 });
+  if (process.env.PIKACHU_MOTOR_CONFIG) {
+    await page.locator('#motor-config-input').setInputFiles(path.resolve(process.env.PIKACHU_MOTOR_CONFIG));
+    await page.waitForFunction(() => Object.keys(MOTOR_OVERRIDES).length === 23, undefined, { timeout: 10000 });
+  }
   const result = await page.evaluate(() => {
     const video = document.querySelector('#sync-video');
-    return { samples: DATA.time.length, metrics: Object.keys(DATA.values).length,
+    return { motor_assignments: Object.keys(MOTOR_OVERRIDES).length, samples: DATA.time.length, metrics: Object.keys(DATA.values).length,
       joints: Object.keys(DATA.values).filter(key => key.startsWith('joint_position_rad/')).length,
       video: video.getAttribute('src'), duration_s: video.duration, video_width: video.videoWidth, video_height: video.videoHeight };
   });
   assert.equal(result.joints, 23);
+  if (process.env.PIKACHU_MOTOR_CONFIG) assert.equal(result.motor_assignments, 23);
   assert.ok(result.metrics >= 420);
   assert.ok(Math.abs(result.duration_s - 20) < 0.05);
   assert.equal(result.video_width, 1280);
