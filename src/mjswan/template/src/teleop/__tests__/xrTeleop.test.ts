@@ -134,3 +134,19 @@ it('preserves autonomous velocities while browsing skies, skins and observer con
   expect(cancelFetch).toHaveBeenCalledOnce();
   expect(values['twist:lin_vel_x']).toBe(0);
 });
+
+
+it('keeps held robot input locked throughout crawl standup preparation', () => {
+  panel.onAction('forward', true);
+  vi.advanceTimersByTime(400);
+  window.dispatchEvent(new CustomEvent('pikachu-posture-prepare', { detail: { active: true } }));
+  window.dispatchEvent(new CustomEvent('pikachu-gate-progress', { detail: { target: 0, phase: 0 } }));
+  panel.onAction('forward', true);
+  vi.advanceTimersByTime(1000);
+  expect(values['twist:lin_vel_x']).toBe(0);
+  window.dispatchEvent(new CustomEvent('pikachu-posture-prepare', { detail: { active: false } }));
+  window.dispatchEvent(new CustomEvent('pikachu-gate-progress', { detail: { target: 1, phase: 1 } }));
+  panel.onAction('forward', true);
+  vi.advanceTimersByTime(400);
+  expect(values['twist:lin_vel_x']).toBeGreaterThan(0);
+});

@@ -19,6 +19,8 @@ export function installXrTeleop(
 ): () => void {
   let held: string | null = null;
   let transitioning = false;
+  let preparing = false;
+  let gateMoving = false;
   const speeds = [0, 0, 0];
   const zeroRobot = () => {
     for (const id of AXES) {
@@ -34,10 +36,17 @@ export function installXrTeleop(
   };
   const progress = (event: Event) => {
     const { target, phase } = (event as CustomEvent<{ target: number; phase: number }>).detail;
-    transitioning = Math.abs(target - phase) >= 1e-6;
+    gateMoving = Math.abs(target - phase) >= 1e-6;
+    transitioning = preparing || gateMoving;
     if (transitioning && held) stop();
   };
-  const reset = () => { transitioning = false; };
+  const preparation = (event: Event) => {
+    preparing = (event as CustomEvent<{ active: boolean }>).detail.active;
+    transitioning = preparing || gateMoving;
+    if (transitioning && held) stop();
+  };
+  const reset = () => { preparing = false; gateMoving = false; transitioning = false; };
+  window.addEventListener('pikachu-posture-prepare', preparation);
   window.addEventListener('pikachu-gate-progress', progress);
   window.addEventListener('pikachu-gate-reset', reset);
 
@@ -115,6 +124,7 @@ export function installXrTeleop(
     window.clearInterval(timer);
     unsubscribe();
     if (held) stop();
+    window.removeEventListener('pikachu-posture-prepare', preparation);
     window.removeEventListener('pikachu-gate-progress', progress);
     window.removeEventListener('pikachu-gate-reset', reset);
     engine.xr.setPanel(null);

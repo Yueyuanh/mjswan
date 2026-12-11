@@ -148,3 +148,15 @@ sim2sim's keyboard stop already clears its held set.
 - Native full telemetry, force-induced recovery videos and actuator analysis are
   recorded under mjlab_pikachu/logs/rsl_rl/pikachu_v038/sim2sim-gate/standup-lifecycle/.
   Their protocol and results are reported separately from the browser regressions.
+
+## Exclusive crawl preparation correction, 2026-12-11
+
+The user reproduced lost keyboard and button requests while steady crawl and crawl idle alternated. The requested sequence supersedes the earlier idle-pose workaround: immediately preempt to steady CRAWL, own vx=0.05 for exactly 1.00 s, stop and settle, then Up. Velocity input no longer clears pending Up. Keyboard, posture buttons and startup buttons share this preparation; keyboard/XR drive locks cover preparation as well as the transition.
+
+The one-second preparation alone still exposed a browser hip tracking failure around Up phase 0.63 (2.145 rad). Longer zero-speed settling and entry blending failed to resolve it. Up reference speed 0.8 completed the same physics replay with peak tracking 1.162 rad; 0.6 also completed at 0.980 rad. The shared native YAML supplies 0.8 to the browser, gated native runtime and plain sim2sim held reference command. Safety limits remain unchanged. V6 multi-entry and native telemetry evidence is recorded separately from the old 2 s idle-pose protocol.
+
+base_commit: mjswan e563b31f; native validation source a619715; workspace mjlab 513e1beb17c9c9c8210d5384100a80c956e6e1e2. spec_read: agent-defaults, git-management, governance, simulation-safety, experiment-logging, evaluation-report, evaluation-curves, video-recording and run-readme template in the native spec directory; workspace AGENTS/CONVENTIONS and mjswan AGENTS/CONTEXT/context/frontend. Existing actors are retained. Hash checks and full-suite hooks are omitted by explicit user instruction.
+
+The subsequent post-up walking check selects playback 0.6: it completes Up with peak tracking about 0.98 rad and advances 0.783 m during 8 s at vx=0.1. The 0.8 candidate advances only 0.024 m in that window. Protocol v7 records the selected 0.6 rate and retains all earlier failed/slow-response candidates. Up takes approximately 8.37 s; preparation remains exactly 1.00 s at vx=0.05.
+
+Browser fixed-physics validation completed 19 cases (12 input/cycle/walk cases plus all six biped automatic skills and a duplicate-request case). All complete Up, command vx=0.05 for 50 control steps, avoid idle/motion during preparation and keep safety unlatched. The repeated stale-drive case writes another direct Up during preparation, exercising the request latch. The full native v8 matrix uses source fc3f8e3 and removes the inherited training command resampling timer. CSV analysis follows the user's Metrics CSV Dashboard flat-table contract, preserving names, units, missing gait values and measured samples.

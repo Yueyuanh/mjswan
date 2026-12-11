@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import onnx
+import yaml
 from mjlab.envs.mdp import observations as mdp
 from mjlab.sim2sim.controllers import build_controller_specs, env_cfg_for
 from mjlab.sim2sim.env_cfg import make_sim2sim_env_cfg
@@ -46,7 +47,11 @@ def add_gate(project, humans=(), animals=(), *, version="v0375"):
             BIPED_STAND_HEIGHT,
         )
 
+        from mjlab.sim2sim.v038_orchestrator import DEFAULT_GATE_TRANSITIONS_YAML
+
         hold_config["stand_height"] = BIPED_STAND_HEIGHT
+        shared_gate = yaml.safe_load(DEFAULT_GATE_TRANSITIONS_YAML.read_text())["gate"]
+        hold_config["up_playback_speed"] = shared_gate["up_playback_speed"]
     binding = mjswan.ObservationBinding(
         ts_name="GateReference", ts_src=str(HERE / "browser/gate_observation.ts")
     )

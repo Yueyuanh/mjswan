@@ -115,6 +115,7 @@ export function useKeyboardTeleop(
   const writtenRef = useRef({ x: NaN, y: NaN, z: NaN });
   const gateRef = useRef({ target: 1, phase: 1 });
   const movingRef = useRef(false);
+  const preparingRef = useRef(false);
 
   const [held, setHeld] = useState<ReadonlySet<string>>(heldRef.current);
   const [speed, setSpeed] = useState({ vx: 0, vy: 0, vz: 0 });
@@ -138,30 +139,37 @@ export function useKeyboardTeleop(
   }, [engineRef]);
 
   useEffect(() => {
-    const onProgress = (event: Event) => {
-      const { target, phase } = (event as CustomEvent<{ target: number; phase: number }>).detail;
-      gateRef.current = { target, phase };
-      const moving = Math.abs(target - phase) >= 1e-6;
+    const updateBusy = () => {
+      const { target, phase } = gateRef.current;
+      const moving = preparingRef.current || Math.abs(target - phase) >= 1e-6;
       if (moving !== movingRef.current) {
         movingRef.current = moving;
         setTransitioning(moving);
-        if (moving) {
-          heldRef.current = new Set();
-          setHeld(heldRef.current);
-          stop();
-        }
+        if (moving) { heldRef.current = new Set(); setHeld(heldRef.current); stop(); }
       }
+    };
+    const onPreparation = (event: Event) => {
+      preparingRef.current = (event as CustomEvent<{ active: boolean }>).detail.active;
+      updateBusy();
+    };
+    const onProgress = (event: Event) => {
+      const { target, phase } = (event as CustomEvent<{ target: number; phase: number }>).detail;
+      gateRef.current = { target, phase };
+      updateBusy();
     };
     const onReset = () => {
       gateRef.current = { target: 1, phase: 1 };
+      preparingRef.current = false;
       if (movingRef.current) {
         movingRef.current = false;
         setTransitioning(false);
       }
     };
+    window.addEventListener('pikachu-posture-prepare', onPreparation);
     window.addEventListener('pikachu-gate-progress', onProgress);
     window.addEventListener('pikachu-gate-reset', onReset);
     return () => {
+      window.removeEventListener('pikachu-posture-prepare', onPreparation);
       window.removeEventListener('pikachu-gate-progress', onProgress);
       window.removeEventListener('pikachu-gate-reset', onReset);
     };
@@ -183,7 +191,7 @@ export function useKeyboardTeleop(
       if (isEditableElement(target)) return;
       if (DRIVE_CODES.has(event.code)) {
         event.preventDefault();
-        if (event.repeat || Math.abs(gateRef.current.target - gateRef.current.phase) >= 1e-6) return;
+        if (event.repeat || movingRef.current) return;
         hold(event.code, true);
         return;
       }

@@ -4,18 +4,26 @@ import path from 'node:path';
 import { chromium } from '../../src/mjswan/template/node_modules/playwright/index.mjs';
 
 const site = path.resolve(process.env.PIKACHU_SITE_DIR || 'pikachu/dist');
-const cases = [
+const cases = (process.env.PIKACHU_UP_SPEED_SWEEP ? process.env.PIKACHU_UP_SPEED_SWEEP.split(',').map(value => ({ name: `up-speed-${value}`, upSpeed: Number(value), auto: false, steps: 1900, key: 'KeyW', walk: process.env.PIKACHU_POST_UP_WALK === '1', walkSpeed: Number(process.env.PIKACHU_WALK_SPEED || 0.1) })) : process.env.PIKACHU_SETTLE_SWEEP ? process.env.PIKACHU_SETTLE_SWEEP.split(',').map(value => ({ name: `settle-${value}`, settle: Number(value), auto: false, steps: 1800, key: 'KeyW' })) : [
   { name: 'stand-hold', auto: false, steps: 2400 },
   ...Array.from({ length: 6 }, (_, skill) => ({ name: `auto-biped-${skill + 1}`, auto: true, skill, steps: 2400 })),
   { name: 'repeated-cycle', auto: false, steps: 3000, repeat: true },
   { name: 'up-then-walk', auto: false, steps: 2200, walk: true },
   { name: 'crawl-drive-to-up', auto: false, steps: 2400, crawlDrive: true },
-  ...['KeyW', 'KeyS', 'KeyA', 'KeyQ'].map(key => ({ name: `keyboard-${key}-to-up`, auto: false, steps: 2200, key })),
-].filter(item => !process.env.PIKACHU_STANDUP_CASES || process.env.PIKACHU_STANDUP_CASES.split(',').includes(item.name));
+  ...['posture-button', 'startup-button'].map(entry => ({ name: `held-W-${entry}`, auto: false, steps: 2200, key: 'KeyW', entry })),
+  { name: 'stale-drive-to-up', auto: false, steps: 2200, staleDrive: true },
+  ...['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE'].map(key => ({ name: `keyboard-${key}-to-up`, auto: false, steps: 2200, key })),
+]).filter(item => !process.env.PIKACHU_STANDUP_CASES || process.env.PIKACHU_STANDUP_CASES.split(',').includes(item.name));
 assert.ok(cases.length, 'select at least one standup case');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true,
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const results = [], errors = [];
+const report = process.env.PIKACHU_STANDUP_REPORT || 'pikachu/.cache/standup_alignment.json';
+const saveProgress = async complete => {
+  await fs.mkdir(path.dirname(report), { recursive: true });
+  await fs.writeFile(report + '.tmp', JSON.stringify({ protocol: 'standup-exclusive-realign-v7', complete, dt: 0.02, friction: 0.8, seed: '0xc0ffee', results, errors }, null, 2) + '\n');
+  await fs.rename(report + '.tmp', report);
+};
 try {
   const page = await browser.newPage();
   page.on('pageerror', error => errors.push(error.message));
@@ -34,6 +42,12 @@ try {
       const catalog = parseManifest(await (await fetch('/gate-site/manifest.json')).text(),
         file => async () => (await fetch('/gate-site/' + file)).arrayBuffer());
       const plugins = await import('/gate-site/' + catalog.pluginsPath);
+      if (item.upSpeed) {
+        window.__originalGateReference ??= plugins.observations.GateReference;
+        plugins.observations.GateReference = class extends window.__originalGateReference {
+          constructor(runner, config) { super(runner, { ...config, up_playback_speed: item.upSpeed }); }
+        };
+      }
       const scene = catalog.projects.find(p => p.id === 'pikachu_v038_pilot').scenes.find(s => s.id === 'gated_posture_transition');
       const input = await scene.buildScene({ policy: scene.policies[0].id, skin: null, splat: null });
       input.plugins = plugins; input.policy.plugins = plugins; input.startPaused = true;
@@ -41,6 +55,7 @@ try {
       const controller = await V038PilotController.create('/gate-site/');
       for (let i = 0; i < 1000 && !controller.snapshot().fsm.ready; i++) await new Promise(resolve => setTimeout(resolve, 10));
       if (!controller.snapshot().fsm.ready) throw new Error('Extended policies did not load');
+      if (item.settle) controller.cfg.postureSwitchSettleMinS = item.settle;
       controller.setAutoIdle(item.auto); controller.setAutoRecovery(false);
       if (item.auto) controller.pickRandomSkill = group => group === 'biped' ? item.skill : 0;
       engine.setControlStepHook(controller);
@@ -68,15 +83,20 @@ try {
           await new Promise(resolve => setTimeout(resolve, 900));
         }
         if (i === 700 || (item.repeat && i === 2100)) {
-          if (item.key) {
+          if (item.entry === 'startup-button') controller.requestStartup('biped', 'test-button');
+          else if (item.entry === 'posture-button') engine.commands.set('posture:biped', 1);
+          else if (item.key) {
             window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
             await new Promise(resolve => setTimeout(resolve, 100));
           } else engine.commands.set('posture:biped', 1);
         }
         if (item.key && i === 710) window.dispatchEvent(new KeyboardEvent('keydown', { code: item.key, repeat: true }));
         if (item.key && i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 45));
+        if (item.staleDrive && i === 725) engine.commands.set('posture:biped', 1);
+        if (item.staleDrive && i === 1100) engine.commands.set('twist:lin_vel_x', 0);
+        if (item.staleDrive && i >= 600 && i < 1100) engine.commands.set('twist:lin_vel_x', 0.375);
         if (item.crawlDrive && i >= 600 && i < 700) engine.commands.set('twist:lin_vel_x', 0.15);
-        if (item.walk && i >= 1300 && i < 1700) engine.commands.set('twist:lin_vel_x', 0.1 * Math.min(1, (i - 1300) / 40));
+        if (item.walk && i >= 1300 && i < 1700) engine.commands.set('twist:lin_vel_x', (item.walkSpeed ?? 0.1) * Math.min(1, (i - 1300) / 40));
         if (item.walk && i === 1700) engine.commands.set('twist:lin_vel_x', 0);
         await runtime.beginControlStep();
         const gate = window.__pikachuGate;
@@ -86,8 +106,8 @@ try {
         trace.push({ i, time: runtime.mjData.time, z: q[2], x: q[0], y: q[1],
           upright: 1 - 2 * (q[4] ** 2 + q[5] ** 2), phase: gate.phase, direction: gate.direction,
           stage: gate.stage, state: snapshot.fsm.state, note: snapshot.fsm.note,
-          hold_valid: gate.observation[64], latched: snapshot.safety.latched, reason: snapshot.safety.reason,
-          skill: snapshot.fsm.activeSkillCode, commands: item.key ? { ...engine.getState().commandValues } : undefined, diverged });
+          rootQuat: Array.from(q.slice(3, 7)), jointPos: Array.from(controller.lastCtx.jointPos), jointVel: Array.from(controller.lastCtx.jointVel), target: Array.from(controller.lastApplied ?? []), safety: snapshot.safety, hold_valid: gate.observation[64], latched: snapshot.safety.latched, reason: snapshot.safety.reason,
+          skill: snapshot.fsm.activeSkillCode, preparing: controller.deferredPostureTarget === 'biped', commands: { ...engine.getState().commandValues }, diverged });
         if (diverged || snapshot.safety.latched) break;
       }
       keyRoot?.unmount();
@@ -97,7 +117,10 @@ try {
     const up = result.trace.find(row => row.i > 700 && row.direction === 1);
     const complete = up && result.trace.find(row => row.i > up.i && row.direction === 0 && row.phase >= 1 - 1e-6);
     const afterUp = complete ? result.trace.filter(row => row.i >= complete.i + 50 && (!item.repeat || row.i < 1550 || row.i > 2500)) : [];
-    const summary = { name: item.name, up_step: up?.i, completed_step: complete?.i,
+    const prep = result.trace.filter(row => row.i >= 700 && row.i < (up?.i ?? Infinity) && row.preparing);
+    const realign = prep.filter(row => Math.abs(row.commands['twist:lin_vel_x'] - 0.05) < 1e-6);
+    const summary = { name: item.name, post_up_walk: Boolean(item.walk), preparation_steps: prep.length, realign_steps: realign.length,
+      preparation_idle_frames: prep.filter(row => row.state === 'CRAWL_IDLE' || row.state === 'CRAWL_MOTION').length, up_step: up?.i, completed_step: complete?.i,
       final_height_m: result.trace.at(-1).z, final_upright: result.trace.at(-1).upright,
       min_hold_height_m: afterUp.length ? Math.min(...afterUp.map(row => row.z)) : null,
       min_hold_upright: afterUp.length ? Math.min(...afterUp.map(row => row.upright)) : null,
@@ -106,16 +129,17 @@ try {
       up_anchor_valid_frames: result.trace.filter(row => row.direction === 1 && row.hold_valid !== 0).length,
       walk_dx_m: item.walk ? result.trace[1699]?.x - result.trace[1299]?.x : null };
     results.push({ ...summary, trace: result.trace });
+    await saveProgress(false);
     console.log(JSON.stringify(summary));
   }
-  const report = process.env.PIKACHU_STANDUP_REPORT || 'pikachu/.cache/standup_alignment.json';
-  await fs.mkdir(path.dirname(report), { recursive: true });
-  await fs.writeFile(report, JSON.stringify({ protocol: 'standup-alignment-v1', dt: 0.02, friction: 0.8, seed: '0xc0ffee', results, errors }, null, 2) + '\n');
+  await saveProgress(true);
   assert.deepEqual(errors, []);
   for (const result of results) {
+    assert.equal(result.realign_steps, 50, `${result.name}: require 1.00 s at vx=0.05`);
+    assert.equal(result.preparation_idle_frames, 0, `${result.name}: pending up must own steady crawl`);
     assert.ok(result.completed_step, `${result.name}: up transition did not finish`);
     assert.equal(result.up_anchor_valid_frames, 0, `${result.name}: stale stand anchor during up`);
-    if (result.name === 'up-then-walk') assert.ok(result.walk_dx_m > 0.4, 'post-up forward command must move the robot');
+    if (result.post_up_walk) assert.ok(result.walk_dx_m > 0.4, 'post-up forward command must move the robot');
     assert.equal(result.latch, null, `${result.name}: ${result.latch}`);
     assert.ok(result.min_hold_height_m > 0.18, `${result.name}: height ${result.min_hold_height_m}`);
     assert.ok(result.min_hold_upright > 0.8, `${result.name}: upright ${result.min_hold_upright}`);

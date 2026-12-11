@@ -26,8 +26,14 @@ an actor during braking or transition. V038 posture requests and deferred settli
 run in `ControlStepHook.beforeStep`, before observations advance the gate phase;
 `onStep` selects and blends the resulting action after inference. Idle/motion
 preemption therefore cannot advance a transition before its request is deferred.
-Crawl-to-biped requests use the native orchestrator's crawl realignment and settle
-window, without an extra browser-only up brake. During every up step and at its
+Crawl-to-biped requests preempt idle or motion into steady CRAWL before velocity
+commands are considered. Preparation exclusively commands vx=0.05 for 50 control
+steps, then stops and checks the shared settle window. Stale velocity cannot cancel
+the pending request; duplicate startup requests preserve its timer. No crawl-idle
+pose hold is inserted. `pikachu-posture-prepare` locks and releases keyboard/XR
+input alongside gate progress, including disposal and reset. The shared V038 YAML
+sets Up reference playback to 0.6; Down retains its reference rate. Native gate
+and plain sim2sim use that same Up rate. The browser has no extra up brake. During every up step and at its
 handoff, `GateReference` resets stand hold before evaluating the biped teacher.
 This mirrors native `GatedController`, so an old standing anchor cannot pull the
 rising robot toward a previous location. V0375 retains its existing timing.

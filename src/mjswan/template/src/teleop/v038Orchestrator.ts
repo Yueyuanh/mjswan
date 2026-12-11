@@ -113,7 +113,7 @@ interface OrchestratorConfigJson {
   transitions?: {
     gate?: { handoff_blend_steps?: number };
     transitions?: Record<string, number>;
-    standup_realign?: { enabled?: boolean; vx?: number; duration_s?: number; apply_on_crawl_only?: boolean; pose_hold_s?: number };
+    standup_realign?: { enabled?: boolean; vx?: number; duration_s?: number; apply_on_crawl_only?: boolean };
     posture_settle?: { min_s?: number; stable_s?: number; timeout_s?: number; max_lin_vel?: number; max_ang_vel?: number };
     recovery_getup?: {
       recovery_min_s?: number;
@@ -168,7 +168,6 @@ interface ResolvedConfig {
   proneSettleS: number;
   getupMinS: number;
   getupMaxS: number;
-  getupRealignPoseHoldS: number;
   getupRealignEnabled: boolean;
   getupRealignVx: number;
   getupRealignDurationS: number;
@@ -390,7 +389,6 @@ export class V038PilotController implements ControlStepHook {
   private proneHoldTarget: Float32Array | null = null;
   private proneSettleElapsedS = 0;
   private proneNextGetup: 'getup' | 'startup_crawl' | 'startup_biped' | null = null;
-  private standupPoseRemainingS = 0;
   private realignRemainingS = 0;
   private bipedStopStableS = 0;
   private crawlStopStableS = 0;
@@ -472,7 +470,6 @@ export class V038PilotController implements ControlStepHook {
       proneSettleS: 0.40,
       getupMinS: rg.getup_min_s ?? 3.5,
       getupMaxS: rg.getup_max_s ?? 4.5,
-      getupRealignPoseHoldS: realign.pose_hold_s ?? 2.0,
       getupRealignEnabled: realign.enabled ?? true,
       getupRealignVx: realign.vx ?? 0.05,
       getupRealignDurationS: realign.duration_s ?? 1.0,
@@ -569,6 +566,7 @@ export class V038PilotController implements ControlStepHook {
   }
 
   public dispose(): void {
+    this.publishPreparation(false);
     this.disposed = true;
     if (this.gateListener && typeof window !== 'undefined') {
       window.removeEventListener('pikachu-gate-progress', this.gateListener);
@@ -754,8 +752,8 @@ export class V038PilotController implements ControlStepHook {
     this.startupChainUp = false;
     this.pendingShutdown = false;
     this.proneHoldTarget = null;
-    this.standupPoseRemainingS = 0;
     this.realignRemainingS = 0;
+    this.publishPreparation(false);
     this.idleElapsedS = 0;
     this.inCooldown = false;
     this.settleElapsedS = 0;
@@ -786,8 +784,8 @@ export class V038PilotController implements ControlStepHook {
     this.startupChainUp = false;
     this.pendingShutdown = false;
     this.proneHoldTarget = null;
-    this.standupPoseRemainingS = 0;
     this.realignRemainingS = 0;
+    this.publishPreparation(false);
     this.idleElapsedS = 0;
     this.inCooldown = false;
     this.settleElapsedS = 0;
@@ -941,22 +939,8 @@ export class V038PilotController implements ControlStepHook {
         this.notify(true);
         return false;
       }
-      if (prev === 'CRAWL') {
-        this.deferredPostureTarget = null;
-        this.idleElapsedS = 0;
-        this.zeroVelocity();
-        this.setPosture(1);
-        this.eventNote = `${source}开机到双足：已在四足态，直接执行 Up (四足→直立)`;
-        this.notify(true);
-        return true;
-      }
-      if (prev === 'CRAWL_IDLE' || prev === 'CRAWL_MOTION') {
-        this.deferredPostureTarget = 'biped';
-        this.postureSettleElapsedS = 0;
-        this.postureSettleStableS = 0;
-        this.realignRemainingS = this.cfg.getupRealignEnabled ? this.cfg.getupRealignDurationS : 0;
-        if (prev === 'CRAWL_IDLE') this.exitCrawlIdleToBase(`${source}开机到双足：先回四足步态整理姿态再 Up 站立`);
-        else this.abortMotionToBase(`${source}开机到双足：先回四足稳态整理姿态再 Up 站立`, this.fsmState);
+      if (prev === 'CRAWL' || prev === 'CRAWL_IDLE' || prev === 'CRAWL_MOTION') {
+        this.beginCrawlStandup(`${source}起立：四足稳态小步整理后 Up`);
         return true;
       }
       if (prev === 'TRANSITION_DOWN') {
@@ -1081,8 +1065,8 @@ export class V038PilotController implements ControlStepHook {
     this.proneHoldTarget = null;
     this.proneSettleElapsedS = 0;
     this.proneNextGetup = null;
-    this.standupPoseRemainingS = 0;
     this.realignRemainingS = 0;
+    this.publishPreparation(false);
     this.bipedStopStableS = 0;
     this.crawlStopStableS = 0;
     this.idleElapsedS = 0;
@@ -1189,6 +1173,29 @@ export class V038PilotController implements ControlStepHook {
     return false;
   }
 
+  private beginCrawlStandup(reason: string): void {
+    if (this.deferredPostureTarget === 'biped') {
+      this.setPosture(0);
+      return;
+    }
+    this.setPosture(0);
+    this.deferredPostureTarget = 'biped';
+    this.postureSettleElapsedS = this.postureSettleStableS = 0;
+    this.idleElapsedS = 0;
+    this.zeroVelocity();
+    this.realignRemainingS = this.cfg.getupRealignEnabled ? this.cfg.getupRealignDurationS : 0;
+    if (this.override === 'crawl_idle') this.exitCrawlIdleToBase(reason);
+    else if (this.override === 'motion_crawl') this.abortMotionToBase(reason, this.fsmState);
+    this.eventNote = reason;
+    this.publishPreparation(true);
+  }
+
+  private publishPreparation(active: boolean): void {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pikachu-posture-prepare', { detail: { active } }));
+    }
+  }
+
   public beforeStep(ctx: ControlStepContext): void {
     this.lastCtx = ctx;
     this.lastQ = new Float32Array(ctx.jointPos);
@@ -1198,20 +1205,11 @@ export class V038PilotController implements ControlStepHook {
     const requestedPosture: 'biped' | 'quad' | null = postureChanged ? (postureVal >= 0.5 ? 'biped' : 'quad') : null;
     this.lastPostureCmd = postureVal;
 
-    if (this.override === 'crawl_idle' && this.standupPoseRemainingS > 0) {
-      if (this.hasVelocityCmd(ctx) || requestedPosture === 'quad') {
-        this.standupPoseRemainingS = 0;
-        this.deferredPostureTarget = null;
-      } else {
-        this.zeroVelocity();
-        this.standupPoseRemainingS = Math.max(0, this.standupPoseRemainingS - ctx.dt);
-        if (this.standupPoseRemainingS > 1e-9) return;
-        this.exitCrawlIdleToBase('四足姿势整理完成 → 小步整理后起立');
-        this.realignRemainingS = this.cfg.getupRealignDurationS;
-        this.prepareBaseCommands(ctx);
-        return;
-      }
+    if (requestedPosture === 'biped' && !this.pendingShutdown &&
+      (this.currentState === 'CRAWL' || this.currentState === 'CRAWL_IDLE' || this.currentState === 'CRAWL_MOTION')) {
+      this.beginCrawlStandup('起立请求抢占：四足稳态小步整理 1s 后 Up');
     }
+    if (this.deferredPostureTarget === 'biped') this.zeroVelocity();
 
     // 1. Check command preemption while in idle or motion.
     if (this.override === 'biped_idle') {
@@ -1290,22 +1288,14 @@ export class V038PilotController implements ControlStepHook {
       this.realignRemainingS <= 0 && this.inferBaseState() === 'CRAWL' &&
       ctx.getCommand('posture')[0] >= 0.5
     ) {
-      this.setPosture(0);
-      this.deferredPostureTarget = 'biped';
-      this.postureSettleElapsedS = this.postureSettleStableS = 0;
-      this.idleElapsedS = 0;
-      if (this.cfg.getupRealignPoseHoldS > 0) {
-        this.zeroVelocity();
-        this.enterCrawlIdle(this.cfg.motionEnterBlendSteps, false, '起立前先整理四足姿势');
-        this.standupPoseRemainingS = this.cfg.getupRealignPoseHoldS;
-        return;
-      }
-      this.realignRemainingS = this.cfg.getupRealignDurationS;
+      this.beginCrawlStandup('起立请求抢占：四足稳态小步整理 1s 后 Up');
     }
 
-    if (this.realignRemainingS > 0) {
+    const realigning = this.realignRemainingS > 0;
+    if (realigning) {
       if (this.inferBaseState() !== 'CRAWL' || this.pendingShutdown) {
         this.realignRemainingS = 0;
+        this.publishPreparation(false);
         this.zeroVelocity();
       } else if (this.blendLeft === 0) {
         ctx.setCommand('twist:lin_vel_x', this.cfg.getupRealignVx);
@@ -1314,7 +1304,6 @@ export class V038PilotController implements ControlStepHook {
         this.realignRemainingS = Math.max(0, this.realignRemainingS - dt);
         if (this.realignRemainingS <= 1e-9) {
           this.realignRemainingS = 0;
-          this.zeroVelocity();
           this.eventNote = this.deferredPostureTarget === 'biped'
             ? '四足小步重整完成 → 停稳后自动 Up 站立'
             : '四足小步重整完成 → 进入四足稳态';
@@ -1327,8 +1316,8 @@ export class V038PilotController implements ControlStepHook {
     }
 
     // Deferred posture switch settle window.
-    if (this.deferredPostureTarget !== null && this.realignRemainingS <= 0) {
-      if (this.hasVelocityCmd(ctx)) {
+    if (this.deferredPostureTarget !== null && !realigning) {
+      if (this.deferredPostureTarget !== 'biped' && this.hasVelocityCmd(ctx)) {
         this.deferredPostureTarget = null;
         this.postureSettleElapsedS = 0;
         this.postureSettleStableS = 0;
@@ -1346,13 +1335,18 @@ export class V038PilotController implements ControlStepHook {
             this.postureSettleStableS + 1e-9 >= this.cfg.postureSwitchSettleStableS;
           const timedOut = this.postureSettleElapsedS + 1e-9 >= this.cfg.postureSwitchSettleTimeoutS;
           const tgtZh = this.deferredPostureTarget === 'quad' ? '四足' : '双足';
-          if (ready || timedOut) {
+          if (ready || (timedOut && this.deferredPostureTarget === 'quad')) {
             const tp = this.deferredPostureTarget;
             this.deferredPostureTarget = null;
             this.postureSettleElapsedS = 0;
             this.postureSettleStableS = 0;
             this.setPosture(tp === 'biped' ? 1 : 0);
+            if (tp === 'biped') this.publishPreparation(false);
             this.eventNote = `稳态已稳定，开始切换至${tgtZh}`;
+          } else if (timedOut) {
+            this.deferredPostureTarget = null;
+            this.publishPreparation(false);
+            this.eventNote = '起立准备超时：机身仍在移动，保持四足';
           } else {
             this.eventNote = `稳态稳定中 (${this.postureSettleElapsedS.toFixed(1)}/${this.cfg.postureSwitchSettleMinS.toFixed(1)}s) → 待切${tgtZh}`;
           }
@@ -1681,7 +1675,6 @@ export class V038PilotController implements ControlStepHook {
   private exitCrawlIdleToBase(reason: string): void {
     const prev = this.fsmState;
     const q = this.lastApplied ?? this.currentQ();
-    this.standupPoseRemainingS = 0;
     this.override = null;
     this.idleElapsedS = 0;
     this.inCooldown = false;

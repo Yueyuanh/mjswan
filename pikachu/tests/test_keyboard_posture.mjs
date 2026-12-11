@@ -38,5 +38,13 @@ try {
   await page.keyboard.press('KeyF');
   await page.waitForTimeout(150);
   assert.equal(await page.evaluate(() => window.__keys['twist:lin_vel_x']), 0, 'F also stops the release ramp');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('pikachu-posture-prepare', { detail: { active: true } })));
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.__keys['twist:lin_vel_x']), 0, 'preparation locks drive input for buttons too');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('pikachu-gate-progress', { detail: { target: 0, phase: 0 } })));
+  assert.equal(await page.evaluate(() => window.__teleop.transitioning), true, 'an idle gate must not unlock preparation');
+  await page.keyboard.up('KeyW');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('pikachu-posture-prepare', { detail: { active: false } })));
   console.log('Keyboard F releases held drive keys, ignores repeats, stops ramps and permits a fresh press.');
 } finally { await browser.close(); }
