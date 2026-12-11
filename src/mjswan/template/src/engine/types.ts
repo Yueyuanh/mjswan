@@ -525,7 +525,7 @@ export interface ControlStepContext {
   readonly actuatorForceLimit: Float32Array;
   readonly baseAction: Float32Array;
   readonly fresh: boolean;
-  setActuatorDamping(damped: boolean): void;
+  setActuatorDamping(damped: boolean, dampingScale?: number): void;
   setCommand(id: string, value: number): void;
   getCommand(group: string): Float32Array;
 }

@@ -53,7 +53,7 @@ describe('V038SafetySupervisor', () => {
     const ctx = makeCtx({ imuAngVel: new Float32Array([13, 0, 0]), setActuatorDamping: setDamping });
     expect(sup.evaluatePreStep(ctx, 'biped', false)).toBe(true);
     sup.enforceDamping();
-    expect(setDamping).toHaveBeenCalledWith(true);
+    expect(setDamping).toHaveBeenCalledWith(true, 1.5);
     expect(sup.latched).toBe(true);
     expect(sup.ruleKey).toBe('gyro');
 
@@ -82,7 +82,7 @@ describe('V038SafetySupervisor', () => {
     const setDamping = vi.fn();
     sup.evaluatePreStep(makeCtx({ setActuatorDamping: setDamping }), 'biped', false);
     sup.enterShutdownDamping();
-    expect(setDamping).toHaveBeenLastCalledWith(true);
+    expect(setDamping).toHaveBeenLastCalledWith(true, 1);
     expect(sup.latched).toBe(false);
     sup.restoreActuatorGains();
     expect(setDamping).toHaveBeenLastCalledWith(false);
@@ -102,5 +102,31 @@ describe('V038SafetySupervisor', () => {
     // Frame 1 of transition_up is mid-pitch -> 0 deg error when matching frame 1!
     expect(sup.evaluatePreStep(makeCtx({ imuQuat: new Float32Array([0.9239, 0, 0.3827, 0]) }), 'transition_up', false, 1)).toBe(false);
     expect(sup.snapshot().values.attitude).toBeLessThan(1);
+  });
+
+  it('trips after 0.12 s at 17 degrees only in steady biped mode', () => {
+    const halfAngle = 17 * Math.PI / 360;
+    const ctx = makeCtx({ imuQuat: new Float32Array([Math.cos(halfAngle), 0, Math.sin(halfAngle), 0]) });
+    for (const mode of ['biped', 'crawl', 'motion_biped', 'transition_up', 'transition_down']) {
+      const sup = new V038SafetySupervisor(joints, bipedRef, bipedRef);
+      for (let i = 0; i < 5; i++) expect(sup.evaluatePreStep(ctx, mode, false)).toBe(false);
+      expect(sup.evaluatePreStep(ctx, mode, false)).toBe(mode === 'biped');
+      expect(sup.snapshot().rules.find((r) => r.key === 'attitude')?.trip).toBe(mode === 'biped' ? 15 : 45);
+    }
+  });
+
+  it('resets the attitude timer on scope change and uses configured protection damping', () => {
+    const sup = new V038SafetySupervisor(joints, bipedRef, bipedRef, { damping: { protection_scale: 1.75 } });
+    const halfAngle = 17 * Math.PI / 360;
+    const setDamping = vi.fn();
+    const ctx = makeCtx({ imuQuat: new Float32Array([Math.cos(halfAngle), 0, Math.sin(halfAngle), 0]), setActuatorDamping: setDamping });
+    for (let i = 0; i < 5; i++) expect(sup.evaluatePreStep(ctx, 'biped', false)).toBe(false);
+    expect(sup.evaluatePreStep(ctx, 'motion_biped', false)).toBe(false);
+    for (let i = 0; i < 5; i++) expect(sup.evaluatePreStep(ctx, 'biped', false)).toBe(false);
+    expect(sup.evaluatePreStep(ctx, 'biped', false)).toBe(true);
+    for (let i = 0; i < 10; i++) sup.enforceDamping();
+    expect(setDamping).toHaveBeenLastCalledWith(true, 1.75);
+    sup.releaseLatchForRecovery();
+    expect(setDamping).toHaveBeenLastCalledWith(false);
   });
 });

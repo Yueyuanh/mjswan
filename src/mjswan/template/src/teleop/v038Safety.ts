@@ -47,6 +47,8 @@ export interface SafetySnapshot {
 
 export interface SafetyConfigJson {
   rules?: Partial<Record<SafetyRuleKey, Partial<Omit<SafetyRule, 'key' | 'label' | 'unit'>>>>;
+  biped_attitude?: Partial<Omit<SafetyRule, 'key' | 'label' | 'unit'>>;
+  damping?: { protection_scale?: number };
   health?: { imu_quat_norm_tol?: number };
 }
 
@@ -108,6 +110,9 @@ export class V038SafetySupervisor {
   public steps = 0;
 
   private rules: Record<SafetyRuleKey, SafetyRule>;
+  private defaultAttitudeRule: SafetyRule;
+  private bipedAttitudeRule: SafetyRule;
+  private protectionDampingScale: number;
   private elapsed: Record<SafetyRuleKey, number>;
   private values: Record<SafetyRuleKey, number>;
   private peaks: Record<SafetyRuleKey, number>;
@@ -148,6 +153,12 @@ export class V038SafetySupervisor {
       const override = cfg?.rules?.[key];
       this.rules[key] = { ...base, ...(override ?? {}), key, label: base.label, unit: base.unit };
     }
+    this.defaultAttitudeRule = this.rules.attitude;
+    this.bipedAttitudeRule = {
+      ...DEFAULT_RULES.attitude, warning: 12, trip: 15, ...(cfg?.biped_attitude ?? {}),
+    };
+    const dampingScale = cfg?.damping?.protection_scale ?? 1.5;
+    this.protectionDampingScale = Number.isFinite(dampingScale) && dampingScale >= 1 ? dampingScale : 1.5;
     if (cfg?.health?.imu_quat_norm_tol && cfg.health.imu_quat_norm_tol > 0) {
       this.imuQuatNormTol = cfg.health.imu_quat_norm_tol;
     }
@@ -222,7 +233,7 @@ export class V038SafetySupervisor {
   }
 
   private applyDamping(): void {
-    this.lastCtx?.setActuatorDamping(true);
+    this.lastCtx?.setActuatorDamping(true, this.latched ? this.protectionDampingScale : 1);
     this.damping = true;
   }
 
@@ -253,6 +264,11 @@ export class V038SafetySupervisor {
     suppressAttitudeTrip: boolean,
     transitionFrame = 0,
   ): boolean {
+    const attitudeRule = mode === 'biped' ? this.bipedAttitudeRule : this.defaultAttitudeRule;
+    if (this.rules.attitude !== attitudeRule) {
+      this.rules.attitude = attitudeRule;
+      this.elapsed.attitude = 0;
+    }
     this.lastCtx = ctx;
     this.mode = mode;
     this.steps += 1;

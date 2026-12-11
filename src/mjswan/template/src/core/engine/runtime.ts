@@ -1026,7 +1026,7 @@ export class mjswanRuntime {
     }
   }
 
-  private setActuatorDamping(damped: boolean): void {
+  private setActuatorDamping(damped: boolean, dampingScale = 1): void {
     if (!this.mjModel || !this.originalActuatorGainPrm || !this.originalActuatorBiasPrm) return;
     const ctrlAdr = this.actionManager?.terms[0]?.ctrlAdr;
     if (!ctrlAdr || ctrlAdr.length === 0) return;
@@ -1041,7 +1041,7 @@ export class mjswanRuntime {
         gain[c * MJ_NGAIN + 0] = 0;
         bias[c * MJ_NBIAS + 0] = 0;
         bias[c * MJ_NBIAS + 1] = 0;
-        bias[c * MJ_NBIAS + 2] = this.originalActuatorBiasPrm[c * MJ_NBIAS + 2];
+        bias[c * MJ_NBIAS + 2] = this.originalActuatorBiasPrm[c * MJ_NBIAS + 2] * dampingScale;
       }
       this.actuatorDamped = true;
     } else {
@@ -1148,7 +1148,7 @@ export class mjswanRuntime {
       actuatorForceLimit,
       baseAction,
       fresh,
-      setActuatorDamping: (damped: boolean) => this.setActuatorDamping(damped),
+      setActuatorDamping: (damped: boolean, scale?: number) => this.setActuatorDamping(damped, scale),
       setCommand: (id: string, value: number) => this.commandManager.setValue(id, value),
       getCommand: (group: string) => this.commandManager.getCommand(group),
     };

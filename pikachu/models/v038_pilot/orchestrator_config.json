@@ -2902,6 +2902,16 @@
         "duration": 0.1
       }
     },
+    "biped_attitude": {
+      "enabled": true,
+      "warning": 12.0,
+      "trip": 15.0,
+      "hard": 70.0,
+      "duration": 0.12
+    },
+    "damping": {
+      "protection_scale": 1.5
+    },
     "health": {
       "imu_quat_norm_tol": 0.05
     },

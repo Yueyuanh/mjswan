@@ -46,6 +46,14 @@ repeated transitions, crawl-to-up requests and post-up walking.
 - The skin controls default to showing the skin 0.7 m along world Y beside the robot. X cycles through side by side, skin alone, Xray and robot alone; skin loads are serialized so rapid switches settle on the latest choice. This changes only rendering, not physics.
 - Shows the credits of the scene in view in the About dialog (the panel's logo, or `I`): `ControlPanel/CreditsPanel.tsx` lists the manifest's `credits` and `work`, then the engine's own license, fetching a `NOTICE` when the tab opens and a `LICENSE` when asked.
 
+The V038 steady biped mode (including idle and walking) uses an independent
+attitude rule from `safety.biped_attitude`; other modes retain the default rule.
+Changing attitude rules clears only its debounce timer. Protection damping scales
+the original derivative gains by `safety.damping.protection_scale`, without
+changing force limits. Shutdown damping uses the original gains. Recovery and
+restart restore the original PD parameters; repeated protection steps never
+compound the damping multiplier. Native YAML supplies both configuration fields.
+
 ## Three layers
 
 ```
