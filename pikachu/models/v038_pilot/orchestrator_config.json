@@ -2804,12 +2804,12 @@
   ],
   "transitions": {
     "gate": {
+      "up_playback_speed": 0.6,
       "slew_rate": 0.25,
       "endpoint_mix": 0.5,
       "endpoint_sharpness": 2,
       "handoff_blend_steps": 15,
-      "zero_twist_in_interior": true,
-      "up_playback_speed": 0.6
+      "zero_twist_in_interior": true
     },
     "transitions": {
       "motion_enter_blend_steps": 50,
