@@ -1,0 +1,47 @@
+[
+  {
+    "id": "black",
+    "label": "Black",
+    "path": null
+  },
+  {
+    "id": "FishPond",
+    "label": "FishPond",
+    "path": "fishpond.jpg"
+  },
+  {
+    "id": "Footballfield",
+    "label": "Football 1",
+    "path": "footballfield.jpg"
+  },
+  {
+    "id": "Footballfield2",
+    "label": "Football 2",
+    "path": "footballfield2.jpg"
+  },
+  {
+    "id": "Meadow",
+    "label": "Meadow",
+    "path": "meadow.jpg"
+  },
+  {
+    "id": "Sorsele",
+    "label": "Sorsele",
+    "path": "sorsele.jpg"
+  },
+  {
+    "id": "Sorsele2",
+    "label": "Sorsele2",
+    "path": "sorsele2.jpg"
+  },
+  {
+    "id": "Sorsele3",
+    "label": "Sorsele3",
+    "path": "sorsele3.jpg"
+  },
+  {
+    "id": "Miramar",
+    "label": "Miramar",
+    "path": "miramar.jpg"
+  }
+]

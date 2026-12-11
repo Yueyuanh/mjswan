@@ -1,0 +1,32 @@
+<mujoco model="pokeball">
+  <!-- Reusable prop. Include at the root of your robot MJCF. Units: m, kg. -->
+  <asset>
+    <texture name="pokeball_albedo" type="2d" file="pokeball_albedo.png"/>
+    <material name="pokeball_shell_mat" texture="pokeball_albedo"
+              rgba="1 1 1 1" texrepeat="1 1" texuniform="false"
+              specular="0.55" shininess="0.65" reflectance="0"/>
+    <mesh name="pokeball_shell_mesh" file="pokeball.obj"/>
+  </asset>
+  <worldbody>
+    <body name="pokeball" pos="0.5 0 0.25">
+      <freejoint name="pokeball_free"/>
+      <!-- Solid sphere approximation: I = 2/5 m r^2 = 6.48e-5 kg m^2. -->
+      <inertial pos="0 0 0" mass="0.08" diaginertia="0.0000648 0.0000648 0.0000648"/>
+      <!-- The invisible primitive is the only collidable geometry. -->
+      <geom name="pokeball_collision" type="sphere" size="0.045"
+            rgba="0 0 0 0" group="3" contype="1" conaffinity="1"
+            condim="6" friction="0.6 0.005 0.0002"
+            solref="0.008 0.65" solimp="0.9 0.95 0.001"/>
+      <geom name="pokeball_visual" type="mesh" mesh="pokeball_shell_mesh"
+            material="pokeball_shell_mat" group="0" contype="0" conaffinity="0"/>
+      <!-- Optional raised center button; local +X is the front. No collisions. -->
+      <geom name="pokeball_button_rim" type="cylinder" pos="0.0446 0 0"
+            quat="0.707106781 0 0.707106781 0" size="0.0067 0.0007"
+            rgba="0.32 0.34 0.37 1" group="0" contype="0" conaffinity="0"/>
+      <geom name="pokeball_button_face" type="cylinder" pos="0.0455 0 0"
+            quat="0.707106781 0 0.707106781 0" size="0.0053 0.0007"
+            rgba="0.96 0.97 0.98 1" group="0" contype="0" conaffinity="0"/>
+      <site name="pokeball_grasp" pos="0 0 0" size="0.004" rgba="0 0 0 0"/>
+    </body>
+  </worldbody>
+</mujoco>
