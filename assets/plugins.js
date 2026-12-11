@@ -287,7 +287,8 @@ var GateReference = class extends ObservationBase {
     }
     const nextClip = this.target > this.phase ? this.config.up : this.config.down;
     const limit = this.config.pilot ? 1 / Math.max(1, nextClip.joint_pos.length - 1) : 5e-3;
-    const change = Math.max(-limit, Math.min(limit, this.target - this.phase));
+    const step = this.config.pilot && this.target > this.phase ? limit * Number(this.config.up_playback_speed ?? 1) : limit;
+    const change = Math.max(-step, Math.min(step, this.target - this.phase));
     if (braking === "ready") this.phase = Math.max(0, Math.min(1, this.phase + change));
     const busy = Math.abs(this.target - this.phase) > 1e-6;
     gateBusy.set(this.runner, Boolean(this.config.pilot && busy));

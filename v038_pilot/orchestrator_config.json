@@ -2808,7 +2808,8 @@
       "endpoint_mix": 0.5,
       "endpoint_sharpness": 2,
       "handoff_blend_steps": 15,
-      "zero_twist_in_interior": true
+      "zero_twist_in_interior": true,
+      "up_playback_speed": 0.6
     },
     "transitions": {
       "motion_enter_blend_steps": 50,
@@ -2824,8 +2825,7 @@
       "enabled": true,
       "vx": 0.05,
       "duration_s": 1.0,
-      "apply_on_crawl_only": true,
-      "pose_hold_s": 2.0
+      "apply_on_crawl_only": true
     },
     "posture_settle": {
       "min_s": 0.6,

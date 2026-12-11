@@ -1,4 +1,4 @@
-import{n as e,r as t,t as n}from"./index-9a8tcABr.js";async function r(r){r.innerHTML=`<div style="position:fixed;inset:0;background:#0a111b;color:#e7eff9;font:14px system-ui">
+import{n as e,r as t,t as n}from"./index-DIwYhFNe.js";async function r(r){r.innerHTML=`<div style="position:fixed;inset:0;background:#0a111b;color:#e7eff9;font:14px system-ui">
     <header style="height:58px;display:flex;align-items:center;gap:18px;padding:0 22px;border-bottom:1px solid #26354a">
       <strong>Pikachu XR 动作同步 · 8447</strong><button id="sync-view">切换自由观察</button>
       <span id="sync-status">正在加载场景资源…</span></header>
